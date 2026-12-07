@@ -26,7 +26,7 @@ Untick **Survey points** to hide the individual survey estimates and show only t
 
 ### Gap view
 
-The **Groups / Gap** switch above the chart replaces the groups with **the difference between two of them**, survey by survey: pick group A and group B (or swap them with ⇄), and each dot is A minus B. It works with both measures and every percentage answer: a gap in average position (0–1 scale) or in percentage points. Above the zero line A is higher; below it B is. Bars are 95% confidence intervals for the gap, treating the two groups' estimates as independent; hollow dots mark gaps that aren't statistically significant (the interval includes zero). The trend line and its band are fitted to the gaps themselves.
+The **Groups / Gap** switch above the chart replaces the groups with **the difference between two of them**, survey by survey: pick group A and group B (or swap them with ⇄), and each dot is A minus B. It works with both measures and every percentage answer: a gap in average position (0–1 scale) or in percentage points. Above the zero line A is higher; below it B is. Bars are 95% confidence intervals for the gap. For the adjusted averages they come from the regression's pairwise contrast (`emmeans::pairs`), which accounts for the covariance between the two groups' adjusted means; for percentages the two groups are separate sets of respondents, so their standard errors combine directly. hollow dots mark gaps that aren't statistically significant (the interval includes zero). The trend line and its band are fitted to the gaps themselves.
 
 The estimates are the same ones shown in the group-estimate slides prepared for the CPSA 2026 immigration paper. The app contains only these pre-calculated group estimates, not respondent-level survey data.
 

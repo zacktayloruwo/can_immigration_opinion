@@ -598,7 +598,10 @@ function gapNote(): string {
     : state.side === 'net'
       ? `${A}’s net score (% ${dv.sides.high.toLowerCase()} minus % ${dv.sides.low.toLowerCase()}) minus ${B}’s, in percentage points`
       : `the percentage of ${A} answering “${dv.sides[state.side].toLowerCase()}” minus the percentage of ${B}, in percentage points`
-  const ci = pts ? 'Bars are 95% confidence intervals for the gap, treating the two groups’ estimates as independent; <b>hollow dots</b> mark gaps that are not statistically significant (the interval includes zero). ' : ''
+  const ciBasis = state.mode === 'mean'
+    ? 'from the regression’s pairwise contrast, which accounts for the covariance between the two adjusted means'
+    : 'the two groups being separate sets of respondents'
+  const ci = pts ? `Bars are 95% confidence intervals for the gap (${ciBasis}); <b>hollow dots</b> mark gaps that are not statistically significant (the interval includes zero). ` : ''
   const trend = !pts
     ? 'The line is a loess trend, broken where no survey asked the question for more than ten years; the shaded band is its 95% confidence interval. '
     : state.trend ? 'The line is a loess trend, broken where no survey asked the question for more than ten years. ' : ''
