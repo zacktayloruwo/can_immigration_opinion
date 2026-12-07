@@ -6,9 +6,9 @@ An interactive chart of how different groups of Canadians have answered survey q
 
 ## What the chart shows
 
-The **Average / Percent** toggle in the top bar switches between two measures.
+The **Mean | %** toggle in the top bar switches between two measures: the average position and the percentage giving each answer.
 
-### Average (default)
+### Mean (default)
 
 - **Each dot is one survey.** It shows the group's estimated marginal mean on the question, rescaled to 0–1. The estimates come from a weighted regression fitted separately to each survey, controlling for the other demographic groupings (age group, region, gender, education and party vote, as applicable).
 - **Bars are 95% confidence intervals.**
@@ -20,9 +20,18 @@ Untick **Survey points** to hide the individual survey estimates and show only t
 ### Percent
 
 - **Each dot is the weighted percentage of a group giving one answer.** These are descriptive shares, not adjusted for other characteristics; "don't know" and refusals are excluded. Agree/disagree scales are collapsed to their two sides.
-- **The buttons under the title choose the answer:** for example % Increase, % Same, % Decrease, or **Net** (% increase minus % decrease, in percentage points). Hovering a dot shows the group's full breakdown and number of respondents.
+- **The buttons beside the title choose the answer:** for example % Increase, % Same, % Decrease, or **Net** (% increase minus % decrease, in percentage points). Hovering a dot shows the group's full breakdown and number of respondents.
+- **All answers** puts every answer side in its own panel ("strongly" and "somewhat" combined), with the groups as coloured dots and trends. The middle-option panel is left out when fewer than a quarter of the surveys offered one.
 - **Open dots flag the less common question format.** Some surveys offered a middle option ("neutral", "same") and others didn't. A middle option draws answers away from both sides, so shares from the two formats aren't directly comparable.
 - Bars are 95% confidence intervals, using the survey weights' effective sample size.
+
+### Breakdown view (Percent only)
+
+**Breakdown**, next to Groups and Gap, gives each group its own panel. Each survey is a stacked column of its answer shares, from the low side at the bottom through the middle option (grey, where offered) to the high side at the top. Where a survey distinguishes "strongly" from "somewhat", dark shades are the scale's end points and light shades the inner points; a mid tone marks surveys that offered only a plain yes/no on that side. Lines mark every 25% and every year.
+
+### Survey rug and card
+
+The grey ticks above the year slider are the surveys that asked the question, one tick each. Hover a tick to see that survey's answers by group as diverging bars centred on the middle option; click it to keep the card open (✕ closes it). In the gap view the card shows the two groups being compared.
 
 ### Compare by: None
 

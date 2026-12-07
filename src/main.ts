@@ -1,10 +1,13 @@
 import * as Plot from '@observablehq/plot'
 import './style.css'
-import { initDb, queryEstimates, queryTrends, queryPct, queryPctTrends, queryGaps, queryGapTrends, middleInfo, querySurveyYears, type Estimate, type GapRow, type TrendPoint } from './db'
+import { initDb, queryEstimates, queryTrends, queryPct, queryPctTrends, queryGaps, queryGapTrends, queryShares, middleInfo, type Estimate, type GapRow, type ShareRow, type TrendPoint } from './db'
+import { snapshotPlot } from './snapshot'
+import { drawAnswers, drawBreakdown, partsPresent, partNames, PART_COLOUR, type Side as AnsSide } from './answers'
 
 interface DvMeta {
   id: string; label: string; theme: string; breaks: number[]; levels: string[]
   sides: { high: string; mid: string; low: string }
+  strong: { high: string; low: string }
 }
 interface IvMeta {
   id: string; label: string; groups: string[]; colours: Record<string, string>
@@ -50,13 +53,14 @@ const els = {
   pair: $('pair'),
   ga: $<HTMLSelectElement>('ga'),
   gb: $<HTMLSelectElement>('gb'),
-  swap: $<HTMLButtonElement>('swap')
+  swap: $<HTMLButtonElement>('swap'),
+  card: $('card')
 }
 
 type Mode = 'mean' | 'pct'
-type View = 'groups' | 'gap'
-type Side = 'high' | 'mid' | 'low' | 'net'
-const SIDES: Side[] = ['high', 'mid', 'low', 'net']
+type View = 'groups' | 'gap' | 'stack'   // stack: Percent mode's per-group breakdown
+type Side = 'high' | 'mid' | 'low' | 'net' | 'all'   // all: one panel per answer
+const SIDES: Side[] = ['high', 'mid', 'low', 'net', 'all']
 
 interface State {
   dv: string; iv: string; from: number; to: number; hidden: Set<string>; trend: boolean
@@ -72,6 +76,7 @@ let renderToken = 0
 
 // Which surveys of the current question offered a middle option (set in buildSides)
 let midFormat: 'none' | 'all' | 'minority' | 'majority' = 'none'
+let midCount = { withMid: 0, surveys: 0 }
 
 let MARGIN_LEFT = 150
 const MARGIN_RIGHT = 24
@@ -90,7 +95,7 @@ function readHash(): Partial<State> {
   if (p.get('pts') === '0') out.points = false
   if (p.get('m') === 'pct') out.mode = 'pct'
   if (SIDES.includes(p.get('side') as Side)) out.side = p.get('side') as Side
-  if (p.get('v') === 'gap') out.view = 'gap'
+  if (p.get('v') === 'gap' || p.get('v') === 'stack') out.view = p.get('v') as View
   if (p.get('a')) out.ga = p.get('a')!
   if (p.get('b')) out.gb = p.get('b')!
   return out
@@ -113,6 +118,7 @@ function writeHash(): void {
     p.set('m', 'pct')
     if (state.side !== 'high') p.set('side', state.side)
   }
+  if (state.view === 'stack') p.set('v', 'stack')
   if (state.view === 'gap') {
     p.set('v', 'gap')
     const [da, db] = iv.gap_default ?? ['', '']
@@ -180,8 +186,13 @@ function buildSelects(): void {
 // Groups view: legend chips. Gap view: "A minus B" pickers.
 function buildPair(): void {
   const canGap = currentIv().groups.length >= 2
-  if (!canGap) state.view = 'groups'
+  if (!canGap && state.view === 'gap') state.view = 'groups'
+  // Breakdown (stacked answer shares per group) exists only in Percent mode
+  if (state.mode !== 'pct' && state.view === 'stack') state.view = 'groups'
+  // "All answers" panels have no gap version
+  if (state.view === 'gap' && state.side === 'all') state.side = 'high'
   for (const b of els.view.querySelectorAll<HTMLButtonElement>('button')) {
+    if (b.dataset.v === 'stack') b.hidden = state.mode !== 'pct'
     if (b.dataset.v === 'gap') {
       b.disabled = !canGap
       b.title = canGap ? 'The difference between two groups, survey by survey' : 'Pick a grouping under “Compare by” to compare two groups'
@@ -218,10 +229,11 @@ function paintMode(): void {
 
 // Answer-side selector for percentage mode: "% Agree | % Neutral | % Disagree | Net"
 async function buildSides(): Promise<void> {
-  els.side.hidden = state.mode !== 'pct'
+  els.side.hidden = state.mode !== 'pct' || state.view === 'stack'
   if (state.mode !== 'pct') return
   const dv = currentDv()
   const info = await middleInfo(dv.id)
+  midCount = info
   midFormat = info.withMid === 0 ? 'none' : info.withMid === info.surveys ? 'all' : info.withMid < info.surveys / 2 ? 'minority' : 'majority'
   const mid = info.withMid > 0
   if (!mid && state.side === 'mid') state.side = 'high'
@@ -229,16 +241,25 @@ async function buildSides(): Promise<void> {
     ['high', `% ${dv.sides.high}`, `Percentage answering ${dv.sides.high.toLowerCase()}`],
     ...(mid ? [['mid', `% ${dv.sides.mid}`, `Percentage choosing the middle option (${dv.sides.mid.toLowerCase()})`] as [Side, string, string]] : []),
     ['low', `% ${dv.sides.low}`, `Percentage answering ${dv.sides.low.toLowerCase()}`],
-    ['net', 'Net', `${dv.sides.high} minus ${dv.sides.low.toLowerCase()}, in percentage points`]
+    ['net', 'Net', `${dv.sides.high} minus ${dv.sides.low.toLowerCase()}, in percentage points`],
+    ...(state.view === 'gap' ? [] : [['all', 'All answers', 'Every answer side in its own panel'] as [Side, string, string]])
   ]
-  els.side.replaceChildren(...options.map(([v, label, title]) => {
+  els.side.replaceChildren(...options.flatMap(([v, label, title]) => {
+    // dividers: single answers | Net | All answers
+    const sep: HTMLElement[] = []
+    if (v === 'net' || v === 'all') {
+      const d = document.createElement('span')
+      d.className = 'seg-sep'
+      d.setAttribute('aria-hidden', 'true')
+      sep.push(d)
+    }
     const b = document.createElement('button')
     b.type = 'button'
     b.textContent = label
     b.title = title
     b.setAttribute('aria-pressed', String(v === state.side))
     b.addEventListener('click', () => { if (state.side !== v) { state.side = v; refresh(false) } })
-    return b
+    return [...sep, b]
   }))
 }
 
@@ -301,23 +322,80 @@ function paintRange(): void {
   els.from.style.zIndex = state.from >= hi - 1 ? '4' : '3'
 }
 
-async function paintDensity(): Promise<void> {
+// ── Survey rug and card ──────────────────────────────────────────────────────
+// One tick per survey that asked the question, on the full time line under
+// the year slider. Hover a tick to preview that survey's answers by group;
+// click to keep the card open (click again, or ✕, to close).
+
+let rugRows: ShareRow[] = []
+let pinned: string | null = null
+
+const cardGroups = () => {
+  const iv = currentIv()
+  return state.view === 'gap' ? [state.ga, state.gb] : iv.groups.filter((g) => !state.hidden.has(g))
+}
+
+async function paintRug(): Promise<void> {
   const [lo, hi] = meta.year_range
-  const years = await querySurveyYears(state.dv, state.iv)
-  const counts = new Map<number, number>()
-  for (const y of years) counts.set(y, (counts.get(y) ?? 0) + 1)
-  const max = Math.max(1, ...counts.values())
-  const n = hi - lo + 1
-  els.density.innerHTML = ''
-  for (let y = lo; y <= hi; y++) {
-    const c = counts.get(y) ?? 0
-    const bar = document.createElement('span')
-    bar.style.left = `${((y - lo) / n) * 100}%`
-    bar.style.width = `${100 / n}%`
-    bar.style.height = c ? `${25 + 75 * (c / max)}%` : '0'
-    bar.title = c ? `${y}: ${c} survey${c > 1 ? 's' : ''}` : ''
-    els.density.appendChild(bar)
+  rugRows = await queryShares(state.dv, state.iv, lo, hi)
+  const surveys = [...new Map(rugRows.map((r) => [r.file_id, r])).values()]
+  if (pinned && !surveys.some((sv) => sv.file_id === pinned)) pinned = null
+  els.density.replaceChildren(...surveys.map((sv) => {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'rug-tick'
+    b.dataset.fid = sv.file_id
+    b.style.left = `${((sv.year - lo) / (hi - lo + 1)) * 100}%`
+    b.setAttribute('aria-label', `${sv.source}, ${fmtDate(sv.date)}: show answers by group`)
+    b.setAttribute('aria-pressed', String(sv.file_id === pinned))
+    b.addEventListener('mouseenter', () => showCard(sv.file_id))
+    b.addEventListener('focus', () => showCard(sv.file_id))
+    b.addEventListener('mouseleave', () => showCard(pinned))
+    b.addEventListener('blur', () => showCard(pinned))
+    b.addEventListener('click', () => {
+      pinned = pinned === sv.file_id ? null : sv.file_id
+      for (const t of els.density.querySelectorAll<HTMLButtonElement>('.rug-tick')) t.setAttribute('aria-pressed', String(t.dataset.fid === pinned))
+      showCard(pinned ?? sv.file_id)
+    })
+    return b
+  }))
+  showCard(pinned)
+}
+
+function showCard(fid: string | null): void {
+  const rows = fid ? rugRows.filter((r) => r.file_id === fid) : []
+  if (!fid || rows.length === 0) { els.card.hidden = true; return }
+  const sv = rows[0]
+  const head = document.createElement('div')
+  head.className = 'card-head'
+  const title = document.createElement('span')
+  title.innerHTML = `<b>${sv.source}</b> · ${fmtDate(sv.date)}${sv.has_mid ? '' : ' · <i>no middle option</i>'}`
+  head.appendChild(title)
+  if (fid === pinned) {
+    const x = document.createElement('button')
+    x.type = 'button'
+    x.className = 'card-close'
+    x.textContent = '✕'
+    x.setAttribute('aria-label', 'Close')
+    x.addEventListener('click', () => {
+      pinned = null
+      for (const t of els.density.querySelectorAll<HTMLButtonElement>('.rug-tick')) t.setAttribute('aria-pressed', 'false')
+      els.card.hidden = true
+    })
+    head.appendChild(x)
   }
+  const foot = document.createElement('div')
+  foot.className = 'card-foot'
+  foot.textContent = `Weighted % of each group giving each answer. ${fid === pinned ? '' : 'Click the tick to keep this open.'}`
+  const width = Math.min(360, window.innerWidth - 24)
+  els.card.replaceChildren(head, snapshotPlot(rows, cardGroups(), currentDv().sides, width - 16, true), foot)
+  els.card.hidden = false
+  // place the card above its tick, kept inside the window
+  const tick = els.density.querySelector<HTMLElement>(`.rug-tick[data-fid="${CSS.escape(fid)}"]`)
+  const bar = els.card.parentElement!.getBoundingClientRect()
+  const tx = tick ? tick.getBoundingClientRect().left - bar.left : bar.width / 2
+  els.card.style.width = `${width}px`
+  els.card.style.left = `${Math.max(8, Math.min(bar.width - width - 8, tx - width / 2))}px`
 }
 
 // ── Chart ────────────────────────────────────────────────────────────────────
@@ -333,6 +411,7 @@ function xDomain(): [Date, Date] {
 }
 
 function drawStripe(width: number): void {
+  els.stripe.hidden = false
   const [x0, x1] = xDomain()
   const spans = meta.government
     .map((g) => ({ start: new Date(`${g.start}T00:00:00Z`), end: new Date(`${g.end}T00:00:00Z`), party: g.party }))
@@ -611,7 +690,7 @@ function gapNote(): string {
     ? `${A}’s estimated marginal mean minus ${B}’s, on the 0–1 scale (from a weighted regression controlling for ${listJoin(iv.controls)})`
     : state.side === 'net'
       ? `${A}’s net score (% ${dv.sides.high.toLowerCase()} minus % ${dv.sides.low.toLowerCase()}) minus ${B}’s, in percentage points`
-      : `the percentage of ${A} answering “${dv.sides[state.side].toLowerCase()}” minus the percentage of ${B}, in percentage points`
+      : `the percentage of ${A} answering “${dv.sides[state.side as 'high' | 'mid' | 'low'].toLowerCase()}” minus the percentage of ${B}, in percentage points`
   const ciBasis = state.mode === 'mean'
     ? 'from the regression’s pairwise contrast, which accounts for the covariance between the two adjusted means'
     : 'the two groups being separate sets of respondents'
@@ -621,6 +700,79 @@ function gapNote(): string {
     : state.trend ? 'The line is a loess trend, broken where no survey asked the question for more than ten years. ' : ''
   return unit + measure + `. Above the zero line, ${A} is higher; below it, ${B} is. ` + ci + trend +
     (pts ? 'Hover a dot for both groups’ values. ' : 'Hover the line for its value and band. ') + `Data exported ${meta.exported}.`
+}
+
+// A layer filling the chart area that scrolls when its plot is taller
+function scrollBox(...kids: HTMLElement[]): HTMLElement {
+  const box = document.createElement('div')
+  box.className = 'chart-scroll'
+  box.append(...kids)
+  els.chart.replaceChildren(box)
+  return box
+}
+
+async function drawDistribution(token: number): Promise<void> {
+  const dv = currentDv()
+  const iv = currentIv()
+  const groups = iv.groups.filter((g) => !state.hidden.has(g))
+  const width = Math.max(280, els.chart.clientWidth)
+  const height = Math.max(300, els.chart.clientHeight)
+  els.stripe.replaceChildren()   // the party-in-power stripe doesn't line up with panels
+  els.stripe.hidden = true
+  const empty = `<div class="status">No surveys asked this question between ${state.from} and ${state.to}. Widen the year range below.</div>`
+
+  if (state.view === 'stack') {
+    const rows = await queryShares(state.dv, state.iv, state.from, state.to)
+    if (token !== renderToken) return
+    const n = new Set(rows.map((r) => r.file_id)).size
+    els.count.textContent = `${n} survey${n === 1 ? '' : 's'}`
+    if (!rows.length) { els.chart.innerHTML = empty; return }
+    const names = partNames(dv.sides, dv.strong)
+    const parts = partsPresent(rows)
+    // "(not graded)" only matters when other surveys do grade that side
+    if (!parts.includes('hs')) names.hu = dv.sides.high
+    if (!parts.includes('ls')) names.lu = dv.sides.low
+    const graded = parts.includes('hs') || parts.includes('ls')
+    const key = document.createElement('div')
+    key.className = 'legend part-key'
+    key.innerHTML = parts.map((p) =>
+      `<span class="chip" style="--c:${PART_COLOUR[p]}"><span class="swatch"></span>${names[p]}</span>`).join('')
+    // Drawn in a scrolling layer over the chart area, sized from the area
+    // (never from its own content, so redraws can't feed back into the size)
+    const box = scrollBox(key)
+    const avail = els.chart.clientHeight - key.offsetHeight - 8
+    box.appendChild(drawBreakdown({ rows, groups, names: dv.sides, strong: dv.strong, partLabels: names,
+      from: state.from, to: state.to, width: box.clientWidth, height: Math.max(240, avail) }))
+    els.note.innerHTML = `One panel per group; each column is one survey, its answers stacked from ${dv.sides.low.toLowerCase()} (bottom) ` +
+      `through the middle option (grey, where offered) to ${dv.sides.high.toLowerCase()} (top). ` +
+      (graded ? `Dark shades are the scale's end points (“${dv.strong.high.toLowerCase()}”), light shades the inner points; a mid tone ` +
+        `marks surveys that offered only a plain ${dv.sides.high.toLowerCase()}/${dv.sides.low.toLowerCase()} on that side. ` : '') +
+      `Weighted percentages, not adjusted for other ` +
+      `characteristics; “don’t know” and refusals excluded. Hover a column for its full breakdown. Data exported ${meta.exported}.`
+    return
+  }
+
+  // All answers: middle panel only when at least a quarter of surveys offered one
+  const showMid = midCount.withMid > 0 && midCount.withMid / Math.max(1, midCount.surveys) >= 0.25
+  const sides: AnsSide[] = showMid ? ['high', 'mid', 'low'] : ['high', 'low']
+  const [est, trends] = await Promise.all([
+    Promise.all(sides.map((sd) => queryPct(state.dv, state.iv, sd, state.from, state.to).then((t) => t.map((r) => ({ ...r, side: sd }))))).then((x) => x.flat()),
+    Promise.all(sides.map((sd) => queryPctTrends(state.dv, state.iv, sd, state.from, state.to).then((t) => t.map((r) => ({ ...r, side: sd }))))).then((x) => x.flat())
+  ])
+  if (token !== renderToken) return
+  const n = new Set(est.map((r) => r.file_id)).size
+  els.count.textContent = `${n} survey${n === 1 ? '' : 's'}`
+  if (!est.length) { els.chart.innerHTML = empty; return }
+  const box = scrollBox()
+  box.appendChild(drawAnswers({ sides, names: dv.sides, groups, colours: iv.colours, allGroups: iv.groups,
+    est, trends, from: state.from, to: state.to, points: state.points, trend: state.trend, width: box.clientWidth, height }))
+  const midNote = !showMid && midCount.withMid > 0
+    ? ` The “${dv.sides.mid.toLowerCase()}” panel is left out: only ${midCount.withMid} of ${midCount.surveys} surveys offered a middle option.`
+    : showMid ? ' The middle panel has only the surveys that offered a middle option.' : ''
+  els.note.innerHTML = (state.points
+    ? 'One panel per answer, “strongly” and “somewhat” combined. Each dot is one survey: the weighted percentage of the group giving that answer, with its 95% confidence interval. '
+    : 'One panel per answer, “strongly” and “somewhat” combined. Lines are loess trends of the weighted percentages, with 95% confidence bands (none where too few surveys). ') +
+    'Not adjusted for other characteristics; “don’t know” and refusals excluded.' + midNote + ` Data exported ${meta.exported}.`
 }
 
 async function refresh(structural: boolean): Promise<void> {
@@ -639,7 +791,9 @@ async function refresh(structural: boolean): Promise<void> {
   const none = iv.id === 'none'
   const by = `${none ? 'All respondents' : `By ${iv.label.replace(/^./, (c) => c.toLowerCase())}`} · ${state.from}–${state.to}`
   const what = state.mode === 'mean' ? 'Average position'
+    : state.view === 'stack' ? 'Answer breakdown per survey'
     : state.side === 'net' ? `Net: % ${dv.sides.high.toLowerCase()} minus % ${dv.sides.low.toLowerCase()}`
+    : state.side === 'all' ? 'Share giving each answer'
     : `% ${dv.sides[state.side].toLowerCase()}`
   els.title.textContent = dv.label
   els.subtitle.textContent = state.view === 'gap'
@@ -669,6 +823,16 @@ async function refresh(structural: boolean): Promise<void> {
       midNote + (pts ? 'Bars are 95% confidence intervals. ' : '') + trendNote +
       (pts ? 'Hover a dot for the full breakdown. ' : hover) + `Data exported ${meta.exported}.`
 
+  // Breakdown view and "All answers" draw the full answer distribution
+  const toggles = document.querySelector<HTMLElement>('.toggles')!
+  toggles.hidden = state.view === 'stack'
+  if (state.mode === 'pct' && (state.view === 'stack' || state.side === 'all')) {
+    await drawDistribution(token)
+    if (token !== renderToken) return
+    if (structural) paintRug(); else showCard(pinned)
+    return
+  }
+
   if (state.view === 'gap') {
     els.note.innerHTML = gapNote()
     const side = state.mode === 'mean' ? '' : state.side
@@ -679,7 +843,7 @@ async function refresh(structural: boolean): Promise<void> {
     if (token !== renderToken) return
     els.count.textContent = `${data.length} survey${data.length === 1 ? '' : 's'}`
     drawGap(data, trends)
-    if (structural) paintDensity()
+    if (structural) paintRug(); else showCard(pinned)
     return
   }
 
@@ -690,7 +854,7 @@ async function refresh(structural: boolean): Promise<void> {
   const surveys = new Set(data.map((r) => r.file_id)).size
   els.count.textContent = `${surveys} survey${surveys === 1 ? '' : 's'}`
   draw(data, trends)
-  if (structural) paintDensity()
+  if (structural) paintRug(); else showCard(pinned)
 }
 
 // Greedy word wrap to at most `max` characters a line (Plot draws "\n" as a

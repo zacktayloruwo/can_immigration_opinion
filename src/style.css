@@ -90,17 +90,16 @@ main {
 
 .chart-head {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding-left: 150px;
+  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
 }
 
 h1 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; }
 .subtitle { margin: 2px 0 0; color: var(--ink-2); font-size: 14px; }
 
 .chart-tools { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.chart-tools .toggles { margin-left: auto; }
 
 .legend { display: flex; gap: 6px; flex-wrap: wrap; }
 
@@ -159,7 +158,7 @@ h1 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; }
 }
 .status.error { color: #b42318; }
 
-.note { margin: 4px 0 0; padding-left: 150px; font-size: 12px; line-height: 1.45; color: var(--ink-2); max-width: 1100px; }
+.note { margin: 4px 0 0; font-size: 12px; line-height: 1.45; color: var(--ink-2); }
 
 /* ── Bottom year range ───────────────────────────────────────────────────── */
 
@@ -177,10 +176,29 @@ h1 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; }
 
 .range { position: relative; flex: 1; height: 44px; min-width: 120px; }
 
-.density { position: absolute; left: 0; right: 0; top: 2px; height: 20px; }
-.density span { position: absolute; bottom: 0; background: #cbd2d9; border-radius: 1px 1px 0 0; }
+.density { position: absolute; left: 0; right: 0; top: 2px; height: 20px; z-index: 1; }
+/* survey rug: one tick per survey */
+.rug-tick {
+  position: absolute; bottom: 0; width: 4px; height: 16px; margin-left: -2px; padding: 0;
+  border: 0; border-radius: 1px; background: #9aa5b1; cursor: pointer;
+}
+.rug-tick:hover, .rug-tick:focus-visible { background: var(--ink); height: 20px; }
+.rug-tick[aria-pressed="true"] { background: var(--accent); height: 20px; }
 
-.track { position: absolute; left: 0; right: 0; top: 26px; height: 4px; border-radius: 2px; background: var(--line); }
+.rangebar { position: relative; }
+.card {
+  position: absolute; bottom: calc(100% + 6px); z-index: 20;
+  background: #fff; border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.16); padding: 8px 8px 6px;
+}
+.card[hidden] { display: none; }
+.card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; color: var(--ink); padding: 0 2px 2px; }
+.card-head i { color: var(--ink-2); }
+.card-close { font: inherit; font-size: 13px; border: 0; background: none; color: var(--ink-2); cursor: pointer; padding: 0 2px; }
+.card-close:hover { color: var(--ink); }
+.card-foot { font-size: 10.5px; color: var(--ink-2); padding: 2px 2px 0; }
+
+.track { position: absolute; left: 0; right: 0; top: 26px; height: 4px; border-radius: 2px; background: var(--line); z-index: 2; }
 .track-fill { position: absolute; top: 0; bottom: 0; background: var(--ink); border-radius: 2px; }
 
 .range input[type="range"] {
@@ -247,9 +265,22 @@ h1 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; }
   select, #iv { max-width: none; flex: 1; width: 100%; }
   .rangebar { position: sticky; bottom: 0; }
   main { padding: 12px 14px 4px; }
-  .chart-head, .note { padding-left: 0; }
   .rangebar { flex-wrap: wrap; gap: 8px 10px; padding: 8px 14px 12px; }
   .range { order: 5; flex-basis: 100%; }
   .count { margin-left: auto; width: auto; }
   .toggles { flex-direction: row; gap: 14px; }
 }
+
+/* Percent mode: Breakdown view */
+.toggles[hidden], .seg button[hidden] { display: none; }
+.part-key { margin: 2px 0 6px 44px; }
+.part-key .chip { cursor: default; }
+/* keep the hidden stripe in main's grid, or the chart drops into an auto-height row */
+.stripe[hidden] { display: block; visibility: hidden; height: 0; margin-top: 4px; }
+.chart-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; }
+
+/* Title on the left, answer selector (Percent mode) on the right of the same row */
+.title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+.title-block { min-width: 0; }
+.title-row #side { margin-top: 0; }
+.seg-sep { width: 1px; align-self: stretch; margin: 3px 4px; background: var(--ink-3); }

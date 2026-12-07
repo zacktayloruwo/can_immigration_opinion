@@ -238,12 +238,36 @@ export async function middleInfo(dv: string): Promise<{ withMid: number; surveys
   return { withMid: Number(r[0].w), surveys: Number(r[0].n) }
 }
 
-// Surveys available per year for the selected DV and grouping (for the
-// range selector's density strip).
-export async function querySurveyYears(dv: string, iv: string): Promise<number[]> {
+// Full answer breakdown per group and survey (Breakdown view, survey card). The
+// shares are carried on every side's row, so read them from the 'high' rows.
+export interface ShareRow {
+  group: string; file_id: string; source: string; date: Date; year: number
+  low: number; mid: number | null; high: number; has_mid: boolean; n: number; n_w: number
+  // "strongly" shares (scale endpoints); null where the survey doesn't grade that side
+  low_strong: number | null; high_strong: number | null
+}
+export async function queryShares(dv: string, iv: string, from: number, to: number): Promise<ShareRow[]> {
   const r = await rows(
-    `SELECT DISTINCT file_id, floor(year) AS y FROM estimates WHERE dv = ? AND iv = ?`,
-    [dv, iv]
+    `SELECT "group", file_id, source, date, year, share_low, share_mid, share_high, has_mid, n, n_w,
+            share_low_strong, share_high_strong
+       FROM percentages
+      WHERE dv = ? AND iv = ? AND side = 'high' AND year >= ? AND year < ?
+      ORDER BY year`,
+    [dv, iv, from, to + 1]
   )
-  return r.map((d) => Number(d.y))
+  return r.map((d) => ({
+    group: d.group as string,
+    file_id: d.file_id as string,
+    source: d.source as string,
+    date: new Date(`${d.date as string}T00:00:00Z`),
+    year: Number(d.year),
+    low: Number(d.share_low),
+    mid: d.share_mid == null ? null : Number(d.share_mid),
+    high: Number(d.share_high),
+    has_mid: Boolean(d.has_mid),
+    n: Number(d.n),
+    n_w: Number(d.n_w),
+    low_strong: d.share_low_strong == null ? null : Number(d.share_low_strong),
+    high_strong: d.share_high_strong == null ? null : Number(d.share_high_strong)
+  }))
 }

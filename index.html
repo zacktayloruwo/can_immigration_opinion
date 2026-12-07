@@ -15,8 +15,8 @@
       </div>
       <div class="controls">
         <div class="seg" id="mode" role="group" aria-label="Measure">
-          <button type="button" data-v="mean" title="Average position on a 0–1 scale, adjusted for other characteristics">Average</button>
-          <button type="button" data-v="pct" title="Weighted percentage of each group giving each answer">Percent</button>
+          <button type="button" data-v="mean" title="Average position on a 0–1 scale, adjusted for other characteristics" aria-label="Average (mean) position">Mean</button>
+          <button type="button" data-v="pct" title="Weighted percentage of each group giving each answer" aria-label="Percentage giving each answer">%</button>
         </div>
         <label class="field">
           <span>Question</span>
@@ -31,15 +31,18 @@
 
     <main>
       <div class="chart-head">
-        <div>
-          <h1 id="title"></h1>
-          <p id="subtitle" class="subtitle"></p>
+        <div class="title-row">
+          <div class="title-block">
+            <h1 id="title"></h1>
+            <p id="subtitle" class="subtitle"></p>
+          </div>
           <div class="seg seg-light" id="side" role="group" aria-label="Which answers to show" hidden></div>
         </div>
         <div class="chart-tools">
           <div class="seg seg-light" id="view" role="group" aria-label="View">
             <button type="button" data-v="groups" title="Each group's estimates side by side">Groups</button>
             <button type="button" data-v="gap" title="The difference between two groups, survey by survey">Gap</button>
+            <button type="button" data-v="stack" title="Each group's full answer breakdown, survey by survey">Breakdown</button>
           </div>
           <div id="legend" class="legend" role="group" aria-label="Groups shown"></div>
           <div id="pair" class="pair" role="group" aria-label="Groups to compare" hidden>
@@ -73,6 +76,7 @@
       <output id="to-out" class="year-out"></output>
       <button id="reset" type="button">All years</button>
       <span id="count" class="count"></span>
+      <div id="card" class="card" role="dialog" aria-label="Survey answers by group" hidden></div>
     </footer>
 
     <script type="module" src="/src/main.ts"></script>
