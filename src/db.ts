@@ -1,4 +1,4 @@
-// DuckDB-WASM setup and queries. The engine runs in a web worker; the two
+// DuckDB-WASM setup and queries. The engine runs in a web worker; the
 // Parquet files are registered by URL and loaded into in-memory tables once.
 import * as duckdb from '@duckdb/duckdb-wasm'
 import mvpWasm from '@duckdb/duckdb-wasm/dist/duckdb-mvp.wasm?url'
@@ -45,20 +45,19 @@ function abs(path: string): string {
   return new URL(path, document.baseURI).href
 }
 
+const TABLES = ['estimates', 'trends', 'percentages', 'pct_trends', 'gaps', 'gap_trends']
+
 export async function initDb(): Promise<void> {
   const bundle = await duckdb.selectBundle(bundles)
   const worker = new Worker(bundle.mainWorker!)
   const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker)
   await db.instantiate(bundle.mainModule, bundle.pthreadWorker)
-  for (const f of ['estimates', 'trends', 'percentages', 'pct_trends']) {
+  for (const f of TABLES) {
     await db.registerFileURL(`${f}.parquet`, abs(`data/${f}.parquet`),
       duckdb.DuckDBDataProtocol.HTTP, false)
   }
   conn = await db.connect()
-  await conn.query(`CREATE TABLE estimates AS SELECT * FROM 'estimates.parquet'`)
-  await conn.query(`CREATE TABLE trends AS SELECT * FROM 'trends.parquet'`)
-  await conn.query(`CREATE TABLE percentages AS SELECT * FROM 'percentages.parquet'`)
-  await conn.query(`CREATE TABLE pct_trends AS SELECT * FROM 'pct_trends.parquet'`)
+  await Promise.all(TABLES.map((f) => conn!.query(`CREATE TABLE ${f} AS SELECT * FROM '${f}.parquet'`)))
 }
 
 // decimal year -> Date (inverse of lubridate::decimal_date)
@@ -161,6 +160,65 @@ export async function queryPctTrends(dv: string, iv: string, side: string, from:
     estimate: Number(d.pct),
     lower: band(d.lower),
     upper: band(d.upper)
+  }))
+}
+
+// Within-survey gap between two groups, A minus B. The table stores each
+// pair once (in menu order); the other order is the same gap with its sign
+// (and CI) flipped. side is '' for the average-position view.
+export interface GapRow extends Estimate { a: number; b: number }
+
+export async function queryGaps(mode: string, side: string, dv: string, iv: string, a: string, b: string,
+  from: number, to: number): Promise<GapRow[]> {
+  const r = await rows(
+    `SELECT file_id, source, date, year,
+            CASE WHEN group_a = ? THEN a ELSE b END AS va,
+            CASE WHEN group_a = ? THEN b ELSE a END AS vb,
+            CASE WHEN group_a = ? THEN gap ELSE -gap END AS g,
+            CASE WHEN group_a = ? THEN lower ELSE -upper END AS lo,
+            CASE WHEN group_a = ? THEN upper ELSE -lower END AS hi
+       FROM gaps
+      WHERE mode = ? AND side = ? AND dv = ? AND iv = ?
+        AND ((group_a = ? AND group_b = ?) OR (group_a = ? AND group_b = ?))
+        AND year >= ? AND year < ?
+      ORDER BY year`,
+    [a, a, a, a, a, mode, side, dv, iv, a, b, b, a, from, to + 1]
+  )
+  return r.map((d) => ({
+    group: 'gap',
+    file_id: d.file_id as string,
+    source: d.source as string,
+    date: new Date(`${d.date as string}T00:00:00Z`),
+    year: Number(d.year),
+    estimate: Number(d.g),
+    lower: Number(d.lo),
+    upper: Number(d.hi),
+    a: Number(d.va),
+    b: Number(d.vb)
+  }))
+}
+
+export async function queryGapTrends(mode: string, side: string, dv: string, iv: string, a: string, b: string,
+  from: number, to: number): Promise<TrendPoint[]> {
+  const r = await rows(
+    `SELECT seg, year,
+            CASE WHEN group_a = ? THEN gap ELSE -gap END AS g,
+            CASE WHEN group_a = ? THEN lower ELSE -upper END AS lo,
+            CASE WHEN group_a = ? THEN upper ELSE -lower END AS hi
+       FROM gap_trends
+      WHERE mode = ? AND side = ? AND dv = ? AND iv = ?
+        AND ((group_a = ? AND group_b = ?) OR (group_a = ? AND group_b = ?))
+        AND year >= ? AND year < ?
+      ORDER BY seg, year`,
+    [a, a, a, mode, side, dv, iv, a, b, b, a, from, to + 1]
+  )
+  return r.map((d) => ({
+    group: 'gap',
+    seg: Number(d.seg),
+    date: yearToDate(Number(d.year)),
+    estimate: Number(d.g),
+    lower: band(d.lo),
+    upper: band(d.hi)
   }))
 }
 

@@ -122,6 +122,20 @@ h1 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; }
 .chip[aria-pressed="false"] .swatch { background: transparent; }
 .chip:hover { border-color: var(--ink-3); }
 
+#view { margin-top: 0; }
+.legend[hidden], .pair[hidden] { display: none; }
+.pair { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink-2); flex-wrap: wrap; }
+.pair select {
+  font-size: 13px; font-weight: 600; padding: 5px 28px 5px 9px; max-width: 200px;
+  border: 1px solid var(--line); background-color: #fff;
+}
+.pair select:hover { border-color: var(--ink-3); }
+#swap {
+  font: inherit; font-size: 15px; line-height: 1; padding: 5px 8px; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink-2);
+}
+#swap:hover { border-color: var(--ink-3); color: var(--ink); }
+
 .toggles { display: flex; flex-direction: column; gap: 4px; }
 .toggle:has(input:disabled) { color: var(--ink-3); cursor: default; }
 .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); cursor: pointer; white-space: nowrap; }

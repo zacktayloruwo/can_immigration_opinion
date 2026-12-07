@@ -134,7 +134,8 @@
         "Bloc Québécois": "#16A085"
       },
       "default": ["Liberal", "PC / Conservative", "NDP"],
-      "controls": ["age group", "region", "gender", "education"]
+      "controls": ["age group", "region", "gender", "education"],
+      "gap_default": ["PC / Conservative", "Liberal"]
     },
     {
       "id": "degree",
@@ -145,7 +146,8 @@
         "University degree": "#2980B9"
       },
       "default": ["No university degree", "University degree"],
-      "controls": ["age group", "region", "gender", "party vote"]
+      "controls": ["age group", "region", "gender", "party vote"],
+      "gap_default": ["University degree", "No university degree"]
     },
     {
       "id": "birthplace",
@@ -156,7 +158,8 @@
         "Canadian-born": "#16A085"
       },
       "default": ["Immigrant", "Canadian-born"],
-      "controls": ["age group", "region", "gender", "education", "party vote"]
+      "controls": ["age group", "region", "gender", "education", "party vote"],
+      "gap_default": ["Immigrant", "Canadian-born"]
     },
     {
       "id": "region3",
@@ -168,7 +171,8 @@
         "Rest of Canada": "#7F8C8D"
       },
       "default": ["Quebec", "Alberta/Saskatchewan", "Rest of Canada"],
-      "controls": ["age group", "gender", "education", "party vote"]
+      "controls": ["age group", "gender", "education", "party vote"],
+      "gap_default": ["Quebec", "Rest of Canada"]
     },
     {
       "id": "age_cats",
@@ -180,7 +184,8 @@
         "50+": "#2980B9"
       },
       "default": ["18–29", "30–49", "50+"],
-      "controls": ["region", "gender", "education", "party vote"]
+      "controls": ["region", "gender", "education", "party vote"],
+      "gap_default": ["18–29", "50+"]
     },
     {
       "id": "gender",
@@ -191,7 +196,8 @@
         "Woman": "#C0392B"
       },
       "default": ["Man", "Woman"],
-      "controls": ["age group", "region", "education", "party vote"]
+      "controls": ["age group", "region", "education", "party vote"],
+      "gap_default": ["Woman", "Man"]
     }
   ],
   "government": [

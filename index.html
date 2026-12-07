@@ -37,7 +37,17 @@
           <div class="seg seg-light" id="side" role="group" aria-label="Which answers to show" hidden></div>
         </div>
         <div class="chart-tools">
+          <div class="seg seg-light" id="view" role="group" aria-label="View">
+            <button type="button" data-v="groups" title="Each group's estimates side by side">Groups</button>
+            <button type="button" data-v="gap" title="The difference between two groups, survey by survey">Gap</button>
+          </div>
           <div id="legend" class="legend" role="group" aria-label="Groups shown"></div>
+          <div id="pair" class="pair" role="group" aria-label="Groups to compare" hidden>
+            <select id="ga" aria-label="First group"></select>
+            <span>minus</span>
+            <select id="gb" aria-label="Second group"></select>
+            <button type="button" id="swap" title="Swap the two groups" aria-label="Swap the two groups">⇄</button>
+          </div>
           <div class="toggles">
             <label class="toggle"><input type="checkbox" id="points" checked /> Survey points</label>
             <label class="toggle" id="trend-label"><input type="checkbox" id="trend" checked /> Trend lines</label>

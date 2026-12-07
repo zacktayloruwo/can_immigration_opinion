@@ -1,6 +1,6 @@
 import * as Plot from '@observablehq/plot'
 import './style.css'
-import { initDb, queryEstimates, queryTrends, queryPct, queryPctTrends, middleInfo, querySurveyYears, type Estimate, type TrendPoint } from './db'
+import { initDb, queryEstimates, queryTrends, queryPct, queryPctTrends, queryGaps, queryGapTrends, middleInfo, querySurveyYears, type Estimate, type GapRow, type TrendPoint } from './db'
 
 interface DvMeta {
   id: string; label: string; theme: string; breaks: number[]; levels: string[]
@@ -9,6 +9,7 @@ interface DvMeta {
 interface IvMeta {
   id: string; label: string; groups: string[]; colours: Record<string, string>
   default: string[]; controls: string[]
+  gap_default: [string, string]
 }
 interface Meta {
   exported: string
@@ -44,10 +45,16 @@ const els = {
   count: $('count'),
   brandSub: $('brand-sub'),
   mode: $('mode'),
-  side: $('side')
+  side: $('side'),
+  view: $('view'),
+  pair: $('pair'),
+  ga: $<HTMLSelectElement>('ga'),
+  gb: $<HTMLSelectElement>('gb'),
+  swap: $<HTMLButtonElement>('swap')
 }
 
 type Mode = 'mean' | 'pct'
+type View = 'groups' | 'gap'
 type Side = 'high' | 'mid' | 'low' | 'net'
 const SIDES: Side[] = ['high', 'mid', 'low', 'net']
 
@@ -55,6 +62,7 @@ interface State {
   dv: string; iv: string; from: number; to: number; hidden: Set<string>; trend: boolean
   mode: Mode; side: Side
   points: boolean
+  view: View; ga: string; gb: string   // gap view: group A minus group B
 }
 
 let meta: Meta
@@ -82,6 +90,9 @@ function readHash(): Partial<State> {
   if (p.get('pts') === '0') out.points = false
   if (p.get('m') === 'pct') out.mode = 'pct'
   if (SIDES.includes(p.get('side') as Side)) out.side = p.get('side') as Side
+  if (p.get('v') === 'gap') out.view = 'gap'
+  if (p.get('a')) out.ga = p.get('a')!
+  if (p.get('b')) out.gb = p.get('b')!
   return out
 }
 
@@ -101,6 +112,11 @@ function writeHash(): void {
   if (state.mode === 'pct') {
     p.set('m', 'pct')
     if (state.side !== 'high') p.set('side', state.side)
+  }
+  if (state.view === 'gap') {
+    p.set('v', 'gap')
+    const [da, db] = iv.gap_default
+    if (state.ga !== da || state.gb !== db) { p.set('a', state.ga); p.set('b', state.gb) }
   }
   history.replaceState(null, '', `#${p.toString()}`)
 }
@@ -124,7 +140,8 @@ function buildSelects(): void {
   els.dv.addEventListener('change', () => { state.dv = els.dv.value; refresh(true) })
   els.iv.addEventListener('change', () => {
     state.iv = els.iv.value
-    state.hidden = defaultHidden(currentIv())
+    state.hidden = defaultHidden(currentIv());
+    [state.ga, state.gb] = currentIv().gap_default
     refresh(true)
   })
   els.trend.checked = state.trend
@@ -139,6 +156,42 @@ function buildSelects(): void {
       refresh(true)
     })
   }
+  for (const b of els.view.querySelectorAll<HTMLButtonElement>('button')) {
+    b.addEventListener('click', () => {
+      if (state.view === b.dataset.v) return
+      state.view = b.dataset.v as View
+      refresh(false)
+    })
+  }
+  // Picking the group already on the other side swaps the two
+  els.ga.addEventListener('change', () => {
+    if (els.ga.value === state.gb) state.gb = state.ga
+    state.ga = els.ga.value
+    refresh(false)
+  })
+  els.gb.addEventListener('change', () => {
+    if (els.gb.value === state.ga) state.ga = state.gb
+    state.gb = els.gb.value
+    refresh(false)
+  })
+  els.swap.addEventListener('click', () => { [state.ga, state.gb] = [state.gb, state.ga]; refresh(false) })
+}
+
+// Groups view: legend chips. Gap view: "A minus B" pickers.
+function buildPair(): void {
+  const gap = state.view === 'gap'
+  for (const b of els.view.querySelectorAll<HTMLButtonElement>('button')) {
+    b.setAttribute('aria-pressed', String(b.dataset.v === state.view))
+  }
+  els.legend.hidden = gap
+  els.pair.hidden = !gap
+  if (!gap) return
+  const iv = currentIv()
+  for (const sel of [els.ga, els.gb]) {
+    sel.replaceChildren(...iv.groups.map((g) => new Option(g, g)))
+  }
+  els.ga.value = state.ga
+  els.gb.value = state.gb
 }
 
 // With the survey points hidden, the trend line (with its 95% band) is all
@@ -428,10 +481,129 @@ function draw(data: Estimate[], trends: TrendPoint[]): void {
   els.chart.replaceChildren(p)
 }
 
+// ── Gap view ─────────────────────────────────────────────────────────────────
+
+const GAP_COLOUR = '#6741d9'
+
+function drawGap(data: GapRow[], trends: TrendPoint[]): void {
+  const dv = currentDv()
+  const A = state.ga
+  const B = state.gb
+  const width = Math.max(280, els.chart.clientWidth)
+  MARGIN_LEFT = width < 640 ? 112 : 150
+  const height = Math.max(300, els.chart.clientHeight)
+  drawStripe(width)
+
+  if (data.length === 0) {
+    els.chart.innerHTML = `<div class="status">No survey between ${state.from} and ${state.to} has estimates for both ${A} and ${B} on this question. Widen the year range or pick other groups.</div>`
+    return
+  }
+
+  const pctMode = state.mode === 'pct'
+  const net = pctMode && state.side === 'net'
+  const points = state.points
+  const showTrend = state.trend || !points
+  const bandRows = trends.filter((r) => r.lower != null && r.upper != null)
+
+  // Symmetric y axis around zero, so "A higher" and "B higher" get equal room
+  const vals = [
+    ...(points ? data.flatMap((r) => [r.lower, r.upper]) : bandRows.flatMap((r) => [r.lower as number, r.upper as number])),
+    ...(showTrend ? trends.map((r) => r.estimate) : [])
+  ]
+  const step = pctMode ? 10 : 0.05
+  const m = Math.max(pctMode ? 10 : 0.1, Math.ceil(Math.max(...vals.map(Math.abs)) / step - 1e-9) * step)
+
+  const sign = (x: number) => (x > 0 ? '+' : x < 0 ? '−' : '')
+  const gapFmt = (x: number) => pctMode ? `${sign(x)}${Math.abs(x).toFixed(0)} pts` : `${sign(x)}${Math.abs(x).toFixed(2)}`
+  const valFmt = (x: number) => !pctMode ? fmt(x) : net ? `${x > 0 ? '+' : ''}${x.toFixed(0)}` : `${x.toFixed(0)}%`
+  const narrow = width < 640
+  const axisFont = narrow ? 12 : 15
+  const axisText = { fontSize: axisFont, fontWeight: 'bold', fill: '#323f4b' } as const
+  const yTicks = narrow ? 5 : 7
+  const tickFormat = (v: number) => (Math.abs(v) < 1e-9 ? 'No gap' : gapFmt(v))
+  const what = !pctMode ? 'Average' : net ? 'Net' : `% ${dv.sides[state.side as 'high' | 'mid' | 'low'].toLowerCase()}`
+  const halo = { stroke: 'white', strokeWidth: 4, paintOrder: 'stroke' } as const
+  // Say what "higher" means for this question and view
+  const higher = !pctMode || net
+    ? `more on the “${dv.sides.high.toLowerCase()}” side`
+    : `more likely to say “${dv.sides[state.side as 'high' | 'mid' | 'low'].toLowerCase()}”`
+
+  const p = Plot.plot({
+    width, height,
+    marginLeft: MARGIN_LEFT, marginRight: MARGIN_RIGHT, marginTop: 14, marginBottom: narrow ? 30 : 36,
+    style: { fontSize: narrow ? '11px' : '13px', fontFamily: 'inherit', color: '#323f4b' },
+    x: { type: 'utc', domain: xDomain(), label: null },
+    y: { domain: [-m, m], label: null },
+    marks: [
+      Plot.gridX({ ticks: narrow ? 5 : 10 }),
+      Plot.gridY({ ticks: yTicks }),
+      Plot.ruleY([0], { stroke: '#52606d', strokeWidth: 1.5 }),
+      Plot.axisX({ ticks: narrow ? 5 : 10, label: null, ...axisText }),
+      Plot.axisY({ ticks: yTicks, tickFormat, label: null, tickSize: 0, tickPadding: 8, ...axisText }),
+      Plot.text([`▲ ${A} ${higher}`], { frameAnchor: 'top-left', dx: 8, dy: 6, fill: GAP_COLOUR, fontWeight: 600, fontSize: narrow ? 11 : 13, ...halo }),
+      Plot.text([`▼ ${B} ${higher}`], { frameAnchor: 'bottom-left', dx: 8, dy: -6, fill: GAP_COLOUR, fontWeight: 600, fontSize: narrow ? 11 : 13, ...halo }),
+      !points
+        ? Plot.areaY(bandRows, { x: 'date', y1: 'lower', y2: 'upper', fill: GAP_COLOUR, fillOpacity: 0.16, z: 'seg', curve: 'natural' })
+        : null,
+      points ? Plot.ruleX(data, { x: 'date', y1: 'lower', y2: 'upper', stroke: GAP_COLOUR, strokeOpacity: 0.28, strokeWidth: 2 }) : null,
+      showTrend
+        ? Plot.line(trends, { x: 'date', y: 'estimate', z: 'seg', stroke: GAP_COLOUR, strokeWidth: points ? 2.6 : 3, curve: 'natural' })
+        : null,
+      !points
+        ? Plot.tip(trends, Plot.pointer({
+            x: 'date', y: 'estimate', fontSize: 12,
+            channels: {
+              Year: { value: (r: TrendPoint) => r.date.getUTCFullYear(), label: 'Year' },
+              Gap: { value: (r: TrendPoint) => gapFmt(r.estimate), label: `Gap (${A} − ${B})` },
+              '95% band': {
+                value: (r: TrendPoint) => r.lower == null || r.upper == null ? 'not estimable (too few surveys)' : `${gapFmt(r.lower)} to ${gapFmt(r.upper)}`,
+                label: '95% band'
+              }
+            },
+            format: { x: false, y: false, Year: true, Gap: true, '95% band': true }
+          }))
+        : null,
+      !points ? null : Plot.dot(data, {
+        x: 'date', y: 'estimate', r: narrow ? 4.5 : 5.5, fill: GAP_COLOUR, stroke: 'white', strokeWidth: 1,
+        channels: {
+          Survey: 'source',
+          Fielded: { value: (r: GapRow) => fmtDate(r.date), label: 'Fielded' },
+          _a: { value: (r: GapRow) => valFmt(r.a), label: `${A} (${what.toLowerCase()})` },
+          _b: { value: (r: GapRow) => valFmt(r.b), label: `${B} (${what.toLowerCase()})` },
+          Gap: { value: (r: GapRow) => `${gapFmt(r.estimate)}  (95% CI ${gapFmt(r.lower)} to ${gapFmt(r.upper)})`, label: 'Gap' }
+        },
+        tip: { format: { x: false, y: false, Survey: true, Fielded: true, _a: true, _b: true, Gap: true }, fontSize: 12 }
+      })
+    ]
+  })
+  els.chart.replaceChildren(p)
+}
+
+function gapNote(): string {
+  const dv = currentDv()
+  const iv = currentIv()
+  const A = state.ga
+  const B = state.gb
+  const pts = state.points
+  const unit = pts ? 'Each dot is one survey: ' : 'The trend is fitted to one gap per survey: '
+  const measure = state.mode === 'mean'
+    ? `${A}’s estimated marginal mean minus ${B}’s, on the 0–1 scale (from a weighted regression controlling for ${listJoin(iv.controls)})`
+    : state.side === 'net'
+      ? `${A}’s net score (% ${dv.sides.high.toLowerCase()} minus % ${dv.sides.low.toLowerCase()}) minus ${B}’s, in percentage points`
+      : `the percentage of ${A} answering “${dv.sides[state.side].toLowerCase()}” minus the percentage of ${B}, in percentage points`
+  const ci = pts ? 'Bars are 95% confidence intervals for the gap, treating the two groups’ estimates as independent. ' : ''
+  const trend = !pts
+    ? 'The line is a loess trend, broken where no survey asked the question for more than ten years; the shaded band is its 95% confidence interval. '
+    : state.trend ? 'The line is a loess trend, broken where no survey asked the question for more than ten years. ' : ''
+  return unit + measure + `. Above the zero line, ${A} is higher; below it, ${B} is. ` + ci + trend +
+    (pts ? 'Hover a dot for both groups’ values. ' : 'Hover the line for its value and band. ') + `Data exported ${meta.exported}.`
+}
+
 async function refresh(structural: boolean): Promise<void> {
   if (!ready) return
   const token = ++renderToken
   buildLegend()
+  buildPair()
   writeHash()
 
   const dv = currentDv()
@@ -445,7 +617,9 @@ async function refresh(structural: boolean): Promise<void> {
     : state.side === 'net' ? `Net: % ${dv.sides.high.toLowerCase()} minus % ${dv.sides.low.toLowerCase()}`
     : `% ${dv.sides[state.side].toLowerCase()}`
   els.title.textContent = dv.label
-  els.subtitle.textContent = `${what} · ${by}`
+  els.subtitle.textContent = state.view === 'gap'
+    ? `${what} · ${state.ga} minus ${state.gb} · ${state.from}–${state.to}`
+    : `${what} · ${by}`
   const trendNote = !state.points
     ? 'Lines are loess trends through the survey estimates, broken where no survey asked the question for more than ten years; shaded bands are their 95% confidence intervals (none where too few surveys to estimate one). '
     : state.trend ? 'Lines are loess trends, broken where no survey asked the question for more than ten years. ' : ''
@@ -467,6 +641,20 @@ async function refresh(structural: boolean): Promise<void> {
       `characteristics; “don’t know” and refusals excluded). Agree/disagree scales are collapsed to their two sides. ` +
       midNote + (pts ? 'Bars are 95% confidence intervals. ' : '') + trendNote +
       (pts ? 'Hover a dot for the full breakdown. ' : hover) + `Data exported ${meta.exported}.`
+
+  if (state.view === 'gap') {
+    els.note.innerHTML = gapNote()
+    const side = state.mode === 'mean' ? '' : state.side
+    const [data, trends] = await Promise.all([
+      queryGaps(state.mode, side, state.dv, state.iv, state.ga, state.gb, state.from, state.to),
+      queryGapTrends(state.mode, side, state.dv, state.iv, state.ga, state.gb, state.from, state.to)
+    ])
+    if (token !== renderToken) return
+    els.count.textContent = `${data.length} survey${data.length === 1 ? '' : 's'}`
+    drawGap(data, trends)
+    if (structural) paintDensity()
+    return
+  }
 
   const [data, trends] = await Promise.all(state.mode === 'mean'
     ? [queryEstimates(state.dv, state.iv, state.from, state.to), queryTrends(state.dv, state.iv, state.from, state.to)]
@@ -514,8 +702,16 @@ function stateFromHash(): State {
     trend: h.trend ?? true,
     points: h.points ?? true,
     mode: h.mode ?? 'mean',
-    side: h.side ?? 'high'
+    side: h.side ?? 'high',
+    view: h.view ?? 'groups',
+    ...gapPair(iv, h.ga, h.gb)
   }
+}
+
+// A valid A/B pair from the link, else the grouping's default
+function gapPair(iv: IvMeta, a?: string, b?: string): { ga: string; gb: string } {
+  if (a && b && a !== b && iv.groups.includes(a) && iv.groups.includes(b)) return { ga: a, gb: b }
+  return { ga: iv.gap_default[0], gb: iv.gap_default[1] }
 }
 
 // A pasted link or back/forward changes the hash: re-read it into the controls.
