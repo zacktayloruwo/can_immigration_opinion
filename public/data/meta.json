@@ -124,6 +124,20 @@
   ],
   "ivs": [
     {
+      "id": "none",
+      "label": "None (all respondents)",
+      "groups": [
+        "All respondents"
+      ],
+      "colours": {
+        "All respondents": "#323f4b"
+      },
+      "default": [
+        "All respondents"
+      ],
+      "controls": []
+    },
+    {
       "id": "vote",
       "label": "Party",
       "groups": ["Liberal", "PC / Conservative", "NDP", "Bloc Québécois", "Reform / Alliance"],

@@ -9,7 +9,7 @@ interface DvMeta {
 interface IvMeta {
   id: string; label: string; groups: string[]; colours: Record<string, string>
   default: string[]; controls: string[]
-  gap_default: [string, string]
+  gap_default?: [string, string]   // absent for "none" (one group)
 }
 interface Meta {
   exported: string
@@ -115,7 +115,7 @@ function writeHash(): void {
   }
   if (state.view === 'gap') {
     p.set('v', 'gap')
-    const [da, db] = iv.gap_default
+    const [da, db] = iv.gap_default ?? ['', '']
     if (state.ga !== da || state.gb !== db) { p.set('a', state.ga); p.set('b', state.gb) }
   }
   history.replaceState(null, '', `#${p.toString()}`)
@@ -141,7 +141,7 @@ function buildSelects(): void {
   els.iv.addEventListener('change', () => {
     state.iv = els.iv.value
     state.hidden = defaultHidden(currentIv());
-    [state.ga, state.gb] = currentIv().gap_default
+    ;({ ga: state.ga, gb: state.gb } = gapPair(currentIv()))
     refresh(true)
   })
   els.trend.checked = state.trend
@@ -179,6 +179,14 @@ function buildSelects(): void {
 
 // Groups view: legend chips. Gap view: "A minus B" pickers.
 function buildPair(): void {
+  const canGap = currentIv().groups.length >= 2
+  if (!canGap) state.view = 'groups'
+  for (const b of els.view.querySelectorAll<HTMLButtonElement>('button')) {
+    if (b.dataset.v === 'gap') {
+      b.disabled = !canGap
+      b.title = canGap ? 'The difference between two groups, survey by survey' : 'Pick a grouping under “Compare by” to compare two groups'
+    }
+  }
   const gap = state.view === 'gap'
   for (const b of els.view.querySelectorAll<HTMLButtonElement>('button')) {
     b.setAttribute('aria-pressed', String(b.dataset.v === state.view))
@@ -315,6 +323,9 @@ async function paintDensity(): Promise<void> {
 // ── Chart ────────────────────────────────────────────────────────────────────
 
 const fmt = (x: number) => x.toFixed(2)
+const fmtN = (x: number) => Math.round(x).toLocaleString('en-CA')
+// "1,180 (1,234 unweighted)"
+const nLabel = (r: Estimate) => `${fmtN(r.n_w!)}  (${fmtN(r.n!)} unweighted)`
 const fmtDate = (d: Date) => d.toLocaleDateString('en-CA', { year: 'numeric', month: 'short', timeZone: 'UTC' })
 
 function xDomain(): [Date, Date] {
@@ -416,13 +427,14 @@ function draw(data: Estimate[], trends: TrendPoint[]): void {
         ...(net || state.side !== 'high' ? { _h: shareCh(dv.sides.high, (r) => r.share_high) } : {}),
         ...(state.side !== 'mid' && midFormat !== 'none' ? { _m: shareCh(dv.sides.mid, (r) => r.share_mid) } : {}),
         ...(net || state.side !== 'low' ? { _l: shareCh(dv.sides.low, (r) => r.share_low) } : {}),
-        Respondents: { value: (r: Estimate) => r.n!.toLocaleString('en-CA'), label: 'Respondents' }
+        _n: { value: nLabel, label: 'Weighted N' }
       }
     : {
         Group: 'group', Survey: 'source',
         Fielded: { value: (r: Estimate) => fmtDate(r.date), label: 'Fielded' },
         Estimate: { value: (r: Estimate) => fmt(r.estimate), label: 'Estimate' },
-        '95% CI': { value: (r: Estimate) => `${fmt(r.lower)} – ${fmt(r.upper)}`, label: '95% CI' }
+        '95% CI': { value: (r: Estimate) => `${fmt(r.lower)} – ${fmt(r.upper)}`, label: '95% CI' },
+        _n: { value: nLabel, label: currentIv().id === 'none' ? 'Weighted N' : 'Weighted N (model)' }
       }
   const tipFormat: Record<string, boolean> = { x: false, y: false, fill: false, stroke: false, strokeWidth: false, r: false }
   for (const k of Object.keys(tipChannels)) tipFormat[k] = true
@@ -577,9 +589,11 @@ function drawGap(data: GapRow[], trends: TrendPoint[]): void {
           _a: { value: (r: GapRow) => valFmt(r.a), label: `${A} (${what.toLowerCase()})` },
           _b: { value: (r: GapRow) => valFmt(r.b), label: `${B} (${what.toLowerCase()})` },
           Gap: { value: (r: GapRow) => `${gapFmt(r.estimate)}  (95% CI ${gapFmt(r.lower)} to ${gapFmt(r.upper)})`, label: 'Gap' },
-          _s: { value: (r: GapRow) => (sig(r) ? 'Yes (p < .05)' : 'No (95% CI includes zero)'), label: 'Significant' }
+          _s: { value: (r: GapRow) => (sig(r) ? 'Yes (p < .05)' : 'No (95% CI includes zero)'), label: 'Significant' },
+          _na: { value: (r: GapRow) => fmtN(r.n_a), label: `Weighted N, ${A}` },
+          _nb: { value: (r: GapRow) => fmtN(r.n_b), label: `Weighted N, ${B}` }
         },
-        tip: { format: { x: false, y: false, fill: false, stroke: false, strokeWidth: false, Survey: true, Fielded: true, _a: true, _b: true, Gap: true, _s: true }, fontSize: 12 }
+        tip: { format: { x: false, y: false, fill: false, stroke: false, strokeWidth: false, Survey: true, Fielded: true, _a: true, _b: true, Gap: true, _s: true, _na: true, _nb: true }, fontSize: 12 }
       })
     ]
   })
@@ -622,7 +636,8 @@ async function refresh(structural: boolean): Promise<void> {
   paintToggles()
   await buildSides()
   if (token !== renderToken) return
-  const by = `By ${iv.label.replace(/^./, (c) => c.toLowerCase())} · ${state.from}–${state.to}`
+  const none = iv.id === 'none'
+  const by = `${none ? 'All respondents' : `By ${iv.label.replace(/^./, (c) => c.toLowerCase())}`} · ${state.from}–${state.to}`
   const what = state.mode === 'mean' ? 'Average position'
     : state.side === 'net' ? `Net: % ${dv.sides.high.toLowerCase()} minus % ${dv.sides.low.toLowerCase()}`
     : `% ${dv.sides[state.side].toLowerCase()}`
@@ -644,11 +659,13 @@ async function refresh(structural: boolean): Promise<void> {
       : ''
   const hover = pts ? 'Hover a dot for details. ' : 'Hover a line for its value and band. '
   els.note.innerHTML = state.mode === 'mean'
-    ? unit + `the group's estimated marginal mean on a 0–1 scale, from a weighted regression ` +
-      `controlling for ${listJoin(iv.controls)}. ` + (pts ? 'Bars are 95% confidence intervals. ' : '') + trendNote +
+    ? unit + (none
+      ? 'the weighted mean of all respondents on a 0–1 scale (not adjusted; “don’t know” and refusals excluded). '
+      : `the group's estimated marginal mean on a 0–1 scale, from a weighted regression ` +
+        `controlling for ${listJoin(iv.controls)}. `) + (pts ? 'Bars are 95% confidence intervals. ' : '') + trendNote +
       hover + `Data exported ${meta.exported}.`
-    : unit + `the weighted percentage of the group giving that answer (not adjusted for other ` +
-      `characteristics; “don’t know” and refusals excluded). Agree/disagree scales are collapsed to their two sides. ` +
+    : unit + (none ? 'the weighted percentage of all respondents giving that answer (' : `the weighted percentage of the group giving that answer (not adjusted for other ` +
+      `characteristics; `) + `“don’t know” and refusals excluded). Agree/disagree scales are collapsed to their two sides. ` +
       midNote + (pts ? 'Bars are 95% confidence intervals. ' : '') + trendNote +
       (pts ? 'Hover a dot for the full breakdown. ' : hover) + `Data exported ${meta.exported}.`
 
@@ -721,7 +738,8 @@ function stateFromHash(): State {
 // A valid A/B pair from the link, else the grouping's default
 function gapPair(iv: IvMeta, a?: string, b?: string): { ga: string; gb: string } {
   if (a && b && a !== b && iv.groups.includes(a) && iv.groups.includes(b)) return { ga: a, gb: b }
-  return { ga: iv.gap_default[0], gb: iv.gap_default[1] }
+  if (iv.gap_default) return { ga: iv.gap_default[0], gb: iv.gap_default[1] }
+  return { ga: iv.groups[0] ?? '', gb: iv.groups[1] ?? '' }
 }
 
 // A pasted link or back/forward changes the hash: re-read it into the controls.

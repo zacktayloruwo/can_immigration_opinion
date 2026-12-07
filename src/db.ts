@@ -15,11 +15,12 @@ export interface Estimate {
   estimate: number
   lower: number
   upper: number
+  n?: number            // respondents in the group (unweighted)
+  n_w?: number          // weighted N (sum of survey weights; weights average 1)
   // percentage mode only
   share_low?: number
   share_mid?: number | null
   share_high?: number
-  n?: number
   has_mid?: boolean
 }
 
@@ -81,7 +82,7 @@ async function rows(sql: string, params: unknown[]): Promise<Record<string, unkn
 
 export async function queryEstimates(dv: string, iv: string, from: number, to: number): Promise<Estimate[]> {
   const r = await rows(
-    `SELECT "group", file_id, source, date, year, estimate, lower, upper
+    `SELECT "group", file_id, source, date, year, estimate, lower, upper, n, n_w
        FROM estimates
       WHERE dv = ? AND iv = ? AND year >= ? AND year < ?
       ORDER BY year`,
@@ -95,7 +96,9 @@ export async function queryEstimates(dv: string, iv: string, from: number, to: n
     year: Number(d.year),
     estimate: Number(d.estimate),
     lower: Number(d.lower),
-    upper: Number(d.upper)
+    upper: Number(d.upper),
+    n: Number(d.n),
+    n_w: Number(d.n_w)
   }))
 }
 
@@ -122,7 +125,7 @@ export async function queryTrends(dv: string, iv: string, from: number, to: numb
 export async function queryPct(dv: string, iv: string, side: string, from: number, to: number): Promise<Estimate[]> {
   const r = await rows(
     `SELECT "group", file_id, source, date, year, pct, lower, upper,
-            share_low, share_mid, share_high, n, has_mid
+            share_low, share_mid, share_high, n, n_w, has_mid
        FROM percentages
       WHERE dv = ? AND iv = ? AND side = ? AND year >= ? AND year < ?
       ORDER BY year`,
@@ -141,6 +144,7 @@ export async function queryPct(dv: string, iv: string, side: string, from: numbe
     share_mid: d.share_mid == null ? null : Number(d.share_mid),
     share_high: Number(d.share_high),
     n: Number(d.n),
+    n_w: Number(d.n_w),
     has_mid: Boolean(d.has_mid)
   }))
 }
@@ -166,7 +170,7 @@ export async function queryPctTrends(dv: string, iv: string, side: string, from:
 // Within-survey gap between two groups, A minus B. The table stores each
 // pair once (in menu order); the other order is the same gap with its sign
 // (and CI) flipped. side is '' for the average-position view.
-export interface GapRow extends Estimate { a: number; b: number }
+export interface GapRow extends Estimate { a: number; b: number; n_a: number; n_b: number }
 
 export async function queryGaps(mode: string, side: string, dv: string, iv: string, a: string, b: string,
   from: number, to: number): Promise<GapRow[]> {
@@ -174,6 +178,8 @@ export async function queryGaps(mode: string, side: string, dv: string, iv: stri
     `SELECT file_id, source, date, year,
             CASE WHEN group_a = ? THEN a ELSE b END AS va,
             CASE WHEN group_a = ? THEN b ELSE a END AS vb,
+            CASE WHEN group_a = ? THEN n_a ELSE n_b END AS na,
+            CASE WHEN group_a = ? THEN n_b ELSE n_a END AS nb,
             CASE WHEN group_a = ? THEN gap ELSE -gap END AS g,
             CASE WHEN group_a = ? THEN lower ELSE -upper END AS lo,
             CASE WHEN group_a = ? THEN upper ELSE -lower END AS hi
@@ -182,7 +188,7 @@ export async function queryGaps(mode: string, side: string, dv: string, iv: stri
         AND ((group_a = ? AND group_b = ?) OR (group_a = ? AND group_b = ?))
         AND year >= ? AND year < ?
       ORDER BY year`,
-    [a, a, a, a, a, mode, side, dv, iv, a, b, b, a, from, to + 1]
+    [a, a, a, a, a, a, a, mode, side, dv, iv, a, b, b, a, from, to + 1]
   )
   return r.map((d) => ({
     group: 'gap',
@@ -194,7 +200,9 @@ export async function queryGaps(mode: string, side: string, dv: string, iv: stri
     lower: Number(d.lo),
     upper: Number(d.hi),
     a: Number(d.va),
-    b: Number(d.vb)
+    b: Number(d.vb),
+    n_a: Number(d.na),
+    n_b: Number(d.nb)
   }))
 }
 

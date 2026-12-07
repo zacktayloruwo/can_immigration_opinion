@@ -24,6 +24,12 @@ Untick **Survey points** to hide the individual survey estimates and show only t
 - **Open dots flag the less common question format.** Some surveys offered a middle option ("neutral", "same") and others didn't. A middle option draws answers away from both sides, so shares from the two formats aren't directly comparable.
 - Bars are 95% confidence intervals, using the survey weights' effective sample size.
 
+### Compare by: None
+
+Choosing **None** under *Compare by* shows the whole sample: the weighted mean (or weighted percentage) of all respondents in each survey, unadjusted. The gap view needs two groups, so it is unavailable here.
+
+Every point's tooltip gives the **weighted N** (the sum of survey weights, which average 1 within each survey) and the unweighted count. For the adjusted averages these are the respondents in that survey's regression; for percentages, those who answered the question.
+
 ### Gap view
 
 The **Groups / Gap** switch above the chart replaces the groups with **the difference between two of them**, survey by survey: pick group A and group B (or swap them with ⇄), and each dot is A minus B. It works with both measures and every percentage answer: a gap in average position (0–1 scale) or in percentage points. Above the zero line A is higher; below it B is. Bars are 95% confidence intervals for the gap. For the adjusted averages they come from the regression's pairwise contrast (`emmeans::pairs`), which accounts for the covariance between the two groups' adjusted means; for percentages the two groups are separate sets of respondents, so their standard errors combine directly. hollow dots mark gaps that aren't statistically significant (the interval includes zero). The trend line and its band are fitted to the gaps themselves.
