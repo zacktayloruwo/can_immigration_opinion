@@ -97,6 +97,7 @@ function readHash(): Partial<State> {
   if (p.get('to')) out.to = Number(p.get('to'))
   if (p.has('hide')) out.hidden = new Set(p.get('hide')!.split('|').filter(Boolean))
   if (p.get('trend') === '0') out.trend = false
+  if (p.get('trend') === '1') out.trend = true
   if (p.get('pts') === '0') out.points = false
   if (p.get('m') === 'pct') out.mode = 'pct'
   if (SIDES.includes(p.get('side') as Side)) out.side = p.get('side') as Side
@@ -118,7 +119,7 @@ function writeHash(): void {
   const defaultHidden = iv.groups.filter((g) => !iv.default.includes(g))
   const hidden = [...state.hidden]
   if (hidden.sort().join('|') !== defaultHidden.sort().join('|')) p.set('hide', hidden.join('|'))
-  if (!state.trend) p.set('trend', '0')
+  if (state.trend) p.set('trend', '1')   // trend lines are off by default
   if (!state.points) p.set('pts', '0')
   if (state.mode === 'pct') {
     p.set('m', 'pct')
@@ -1045,7 +1046,9 @@ function stateFromHash(): State {
   const [lo, hi] = meta.year_range
   const h = readHash()
   const dv = meta.dvs.some((d) => d.id === h.dv) ? h.dv! : 'imm_more_less'
-  const ivId = meta.ivs.some((d) => d.id === h.iv) ? h.iv! : 'vote'
+  // defaults on opening: Mean, desired immigration level, all respondents,
+  // survey points on, trend lines off
+  const ivId = meta.ivs.some((d) => d.id === h.iv) ? h.iv! : 'none'
   const iv = meta.ivs.find((d) => d.id === ivId)!
   const clamp = (y: number | undefined, dflt: number) =>
     y === undefined || Number.isNaN(y) ? dflt : Math.min(hi, Math.max(lo, Math.round(y)))
@@ -1055,7 +1058,7 @@ function stateFromHash(): State {
   return {
     dv, iv: ivId, from, to,
     hidden: h.hidden ? new Set([...h.hidden].filter((g) => iv.groups.includes(g))) : defaultHidden(iv),
-    trend: h.trend ?? true,
+    trend: h.trend ?? false,
     points: h.points ?? true,
     mode: h.mode ?? 'mean',
     side: h.side ?? 'high',
