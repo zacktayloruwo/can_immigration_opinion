@@ -1,0 +1,290 @@
+{
+  "exported": "2026-12-07",
+  "dvs": [
+    {
+      "id": "imm_econ_impact",
+      "label": "Immigration has a positive economic impact",
+      "theme": "Economic",
+      "breaks": [0, 0.25, 0.5, 0.75, 1],
+      "levels": ["Strongly disagree", "Somewhat disagree", "Neutral", "Somewhat agree", "Strongly agree"]
+    },
+    {
+      "id": "imm_take_jobs",
+      "label": "Immigrants take jobs away from Canadians",
+      "theme": "Economic",
+      "breaks": [0, 0.25, 0.5, 0.75, 1],
+      "levels": ["Strongly disagree", "Somewhat disagree", "Neutral", "Somewhat agree", "Strongly agree"]
+    },
+    {
+      "id": "imm_adopt_values",
+      "label": "Immigrants should adopt Canadian values",
+      "theme": "Integration",
+      "breaks": [0, 0.333333333333333, 0.666666666666667, 1],
+      "levels": ["Strongly disagree", "Disagree", "Agree", "Strongly agree"]
+    },
+    {
+      "id": "imm_more_less",
+      "label": "Desired immigration level",
+      "theme": "Levels",
+      "breaks": [0, 0.5, 1],
+      "levels": ["Decrease", "Same", "Increase"]
+    },
+    {
+      "id": "imm_too_much",
+      "label": "There is too much immigration to Canada",
+      "theme": "Levels",
+      "breaks": [0, 0.333333333333333, 0.666666666666667, 1],
+      "levels": ["Strongly disagree", "Somewhat disagree", "Somewhat agree", "Strongly agree"]
+    },
+    {
+      "id": "imm_too_many_minorities",
+      "label": "There are too many visible minority immigrants",
+      "theme": "Race",
+      "breaks": [0, 0.333333333333333, 0.666666666666667, 1],
+      "levels": ["Strongly disagree", "Somewhat disagree", "Somewhat agree", "Strongly agree"]
+    },
+    {
+      "id": "imm_whites_only",
+      "label": "Canada should favour European/white immigrants",
+      "theme": "Race",
+      "breaks": [0, 0.333333333333333, 0.666666666666667, 1],
+      "levels": ["Strongly disagree", "Somewhat disagree", "Somewhat agree", "Strongly agree"]
+    },
+    {
+      "id": "imm_approve_handling",
+      "label": "Approve of government's immigration handling",
+      "theme": "System",
+      "breaks": [0, 1],
+      "levels": ["Disapprove", "Approve"]
+    },
+    {
+      "id": "imm_minorities_do_more",
+      "label": "How much should be done for racial minorities",
+      "theme": "Race",
+      "breaks": [0, 0.25, 0.5, 0.75, 1],
+      "levels": ["Much less", "Somewhat less", "About the same", "Somewhat more", "Much more"]
+    },
+    {
+      "id": "imm_nonwhites_harder",
+      "label": "It is harder for non-whites to succeed in Canada",
+      "theme": "Race",
+      "breaks": [0, 0.333333333333333, 0.666666666666667, 1],
+      "levels": ["Strongly disagree", "Somewhat disagree", "Somewhat agree", "Strongly agree"]
+    }
+  ],
+  "ivs": [
+    {
+      "id": "vote",
+      "label": "Party",
+      "groups": ["Liberal", "PC / Conservative", "NDP", "Bloc Québécois"],
+      "colours": {
+        "Liberal": "#C0392B",
+        "PC / Conservative": "#2471A3",
+        "NDP": "#E67E22",
+        "Bloc Québécois": "#16A085"
+      },
+      "default": ["Liberal", "PC / Conservative", "NDP"],
+      "controls": ["age group", "region", "gender", "education"]
+    },
+    {
+      "id": "degree",
+      "label": "Education",
+      "groups": ["No university degree", "University degree"],
+      "colours": {
+        "No university degree": "#E67E22",
+        "University degree": "#2980B9"
+      },
+      "default": ["No university degree", "University degree"],
+      "controls": ["age group", "region", "gender", "party vote"]
+    },
+    {
+      "id": "birthplace",
+      "label": "Birthplace",
+      "groups": ["Immigrant", "Canadian-born"],
+      "colours": {
+        "Immigrant": "#8E44AD",
+        "Canadian-born": "#16A085"
+      },
+      "default": ["Immigrant", "Canadian-born"],
+      "controls": ["age group", "region", "gender", "education", "party vote"]
+    },
+    {
+      "id": "region3",
+      "label": "Region (QC / AB+SK / Rest)",
+      "groups": ["Quebec", "Alberta/Saskatchewan", "Rest of Canada"],
+      "colours": {
+        "Quebec": "#8E44AD",
+        "Alberta/Saskatchewan": "#D35400",
+        "Rest of Canada": "#7F8C8D"
+      },
+      "default": ["Quebec", "Alberta/Saskatchewan", "Rest of Canada"],
+      "controls": ["age group", "gender", "education", "party vote"]
+    },
+    {
+      "id": "age_cats",
+      "label": "Age group",
+      "groups": ["18–29", "30–49", "50+"],
+      "colours": {
+        "18–29": "#C0392B",
+        "30–49": "#E67E22",
+        "50+": "#2980B9"
+      },
+      "default": ["18–29", "30–49", "50+"],
+      "controls": ["region", "gender", "education", "party vote"]
+    },
+    {
+      "id": "gender",
+      "label": "Gender",
+      "groups": ["Man", "Woman"],
+      "colours": {
+        "Man": "#2980B9",
+        "Woman": "#C0392B"
+      },
+      "default": ["Man", "Woman"],
+      "controls": ["age group", "region", "education", "party vote"]
+    }
+  ],
+  "government": [
+    {
+      "start": "1940-03-26",
+      "end": "1945-06-11",
+      "party": "Liberal"
+    },
+    {
+      "start": "1945-06-11",
+      "end": "1949-06-27",
+      "party": "Liberal"
+    },
+    {
+      "start": "1949-06-27",
+      "end": "1953-08-10",
+      "party": "Liberal"
+    },
+    {
+      "start": "1953-08-10",
+      "end": "1957-06-10",
+      "party": "Liberal"
+    },
+    {
+      "start": "1957-06-10",
+      "end": "1958-03-31",
+      "party": "Conservative"
+    },
+    {
+      "start": "1958-03-31",
+      "end": "1962-06-18",
+      "party": "Conservative"
+    },
+    {
+      "start": "1962-06-18",
+      "end": "1963-04-08",
+      "party": "Liberal"
+    },
+    {
+      "start": "1963-04-08",
+      "end": "1965-11-08",
+      "party": "Liberal"
+    },
+    {
+      "start": "1965-11-08",
+      "end": "1968-06-25",
+      "party": "Liberal"
+    },
+    {
+      "start": "1968-06-25",
+      "end": "1972-10-30",
+      "party": "Liberal"
+    },
+    {
+      "start": "1972-10-30",
+      "end": "1974-07-08",
+      "party": "Liberal"
+    },
+    {
+      "start": "1974-07-08",
+      "end": "1979-05-22",
+      "party": "Liberal"
+    },
+    {
+      "start": "1979-05-22",
+      "end": "1980-02-18",
+      "party": "Conservative"
+    },
+    {
+      "start": "1980-02-18",
+      "end": "1984-09-04",
+      "party": "Liberal"
+    },
+    {
+      "start": "1984-09-04",
+      "end": "1988-11-21",
+      "party": "Conservative"
+    },
+    {
+      "start": "1988-11-21",
+      "end": "1993-10-25",
+      "party": "Conservative"
+    },
+    {
+      "start": "1993-10-25",
+      "end": "1997-06-02",
+      "party": "Liberal"
+    },
+    {
+      "start": "1997-06-02",
+      "end": "2000-11-27",
+      "party": "Liberal"
+    },
+    {
+      "start": "2000-11-27",
+      "end": "2004-06-28",
+      "party": "Liberal"
+    },
+    {
+      "start": "2004-06-28",
+      "end": "2006-01-23",
+      "party": "Liberal"
+    },
+    {
+      "start": "2006-01-23",
+      "end": "2008-10-14",
+      "party": "Conservative"
+    },
+    {
+      "start": "2008-10-14",
+      "end": "2011-05-02",
+      "party": "Conservative"
+    },
+    {
+      "start": "2011-05-02",
+      "end": "2015-10-19",
+      "party": "Conservative"
+    },
+    {
+      "start": "2015-10-19",
+      "end": "2019-10-21",
+      "party": "Liberal"
+    },
+    {
+      "start": "2019-10-21",
+      "end": "2021-09-20",
+      "party": "Liberal"
+    },
+    {
+      "start": "2021-09-20",
+      "end": "2025-04-28",
+      "party": "Liberal"
+    },
+    {
+      "start": "2025-04-28",
+      "end": "2026-12-07",
+      "party": "Liberal"
+    }
+  ],
+  "gov_colours": {
+    "Liberal": "#C0392B",
+    "Conservative": "#2471A3"
+  },
+  "year_range": [1957, 2026],
+  "n_surveys": 97
+}
