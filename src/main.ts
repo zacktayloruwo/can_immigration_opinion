@@ -248,19 +248,30 @@ function draw(data: Estimate[], trends: Awaited<ReturnType<typeof queryTrends>>)
   const lo = Math.min(0, ...d.map((r) => r.lower))
   const hi = Math.max(1, ...d.map((r) => r.upper))
 
+  // Axis labels: bold and larger. Answer labels on the y axis wrap onto
+  // extra lines when they're wider than the left margin.
+  const narrow = width < 640
+  const axisFont = narrow ? 12 : 15
+  const yPad = 8
+  const maxChars = Math.max(6, Math.floor((MARGIN_LEFT - yPad - 6) / (axisFont * 0.6)))
   const tickFormat = (v: number) => {
     const i = dv.breaks.findIndex((b) => Math.abs(b - v) < 1e-6)
-    return i >= 0 ? dv.levels[i] : ''
+    return i >= 0 ? wrapLabel(dv.levels[i], maxChars) : ''
   }
+  const axisText = { fontSize: axisFont, fontWeight: 'bold', fill: '#323f4b' } as const
 
   const p = Plot.plot({
     width, height,
-    marginLeft: MARGIN_LEFT, marginRight: MARGIN_RIGHT, marginTop: 12, marginBottom: 36,
-    style: { fontSize: width < 640 ? '11px' : '13px', fontFamily: 'inherit', color: '#323f4b' },
-    x: { type: 'utc', domain: xDomain(), label: null, grid: true, ticks: width < 640 ? 5 : 10 },
-    y: { domain: [lo, hi], ticks: dv.breaks, tickFormat, label: null, grid: true, tickSize: 0, tickPadding: 8 },
+    marginLeft: MARGIN_LEFT, marginRight: MARGIN_RIGHT, marginTop: 14, marginBottom: narrow ? 30 : 36,
+    style: { fontSize: narrow ? '11px' : '13px', fontFamily: 'inherit', color: '#323f4b' },
+    x: { type: 'utc', domain: xDomain(), label: null },
+    y: { domain: [lo, hi], label: null },
     color: { domain: iv.groups, range: iv.groups.map((g) => iv.colours[g]) },
     marks: [
+      Plot.gridX({ ticks: narrow ? 5 : 10 }),
+      Plot.gridY(dv.breaks),
+      Plot.axisX({ ticks: narrow ? 5 : 10, label: null, ...axisText }),
+      Plot.axisY(dv.breaks, { tickFormat, label: null, tickSize: 0, tickPadding: yPad, lineHeight: 1.1, ...axisText }),
       Plot.ruleX(pos, { x: 'xd', y1: 'lower', y2: 'upper', stroke: 'group', strokeOpacity: 0.55, strokeWidth: 2 }),
       state.trend
         ? Plot.line(t, { x: 'date', y: 'estimate', stroke: 'group', z: (r) => `${r.group}|${r.seg}`, strokeWidth: 2.6, curve: 'natural' })
@@ -308,6 +319,20 @@ async function refresh(structural: boolean): Promise<void> {
   els.count.textContent = `${surveys} survey${surveys === 1 ? '' : 's'}`
   draw(data, trends)
   if (structural) paintDensity()
+}
+
+// Greedy word wrap to at most `max` characters a line (Plot draws "\n" as a
+// line break in axis labels).
+function wrapLabel(s: string, max: number): string {
+  if (s.length <= max) return s
+  const lines: string[] = []
+  let line = ''
+  for (const w of s.split(/\s+/)) {
+    if (line && (line + ' ' + w).length > max) { lines.push(line); line = w }
+    else line = line ? `${line} ${w}` : w
+  }
+  if (line) lines.push(line)
+  return lines.join('\n')
 }
 
 const listJoin = (xs: string[]) =>
