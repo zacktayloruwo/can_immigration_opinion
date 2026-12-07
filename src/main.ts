@@ -274,6 +274,13 @@ async function buildSides(): Promise<void> {
 function buildLegend(): void {
   const iv = currentIv()
   els.legend.innerHTML = ''
+  // Breakdown view: the chips choose the panels, so label them
+  if (state.mode === 'pct' && state.view === 'stack') {
+    const by = document.createElement('span')
+    by.className = 'legend-by'
+    by.textContent = 'By:'
+    els.legend.appendChild(by)
+  }
   for (const g of iv.groups) {
     const b = document.createElement('button')
     b.type = 'button'
