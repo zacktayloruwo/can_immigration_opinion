@@ -6,10 +6,21 @@ An interactive chart of how different groups of Canadians have answered survey q
 
 ## What the chart shows
 
+The **Average / Percent** toggle in the top bar switches between two measures.
+
+### Average (default)
+
 - **Each dot is one survey.** It shows the group's estimated marginal mean on the question, rescaled to 0–1. The estimates come from a weighted regression fitted separately to each survey, controlling for the other demographic groupings (age group, region, gender, education and party vote, as applicable).
 - **Bars are 95% confidence intervals.**
 - **Lines are loess trends** (span 0.75, degree 2), broken wherever no survey asked the question for more than ten years.
 - **The band above the chart** shows which party formed the federal government.
+
+### Percent
+
+- **Each dot is the weighted percentage of a group giving one answer.** These are descriptive shares, not adjusted for other characteristics; "don't know" and refusals are excluded. Agree/disagree scales are collapsed to their two sides.
+- **The buttons under the title choose the answer:** for example % Increase, % Same, % Decrease, or **Net** (% increase minus % decrease, in percentage points). Hovering a dot shows the group's full breakdown and number of respondents.
+- **Open dots flag the less common question format.** Some surveys offered a middle option ("neutral", "same") and others didn't. A middle option draws answers away from both sides, so shares from the two formats aren't directly comparable.
+- Bars are 95% confidence intervals, using the survey weights' effective sample size.
 
 The estimates are the same ones shown in the group-estimate slides prepared for the CPSA 2026 immigration paper. The app contains only these pre-calculated group estimates, not respondent-level survey data.
 

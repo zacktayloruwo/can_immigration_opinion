@@ -15,6 +15,12 @@ export interface Estimate {
   estimate: number
   lower: number
   upper: number
+  // percentage mode only
+  share_low?: number
+  share_mid?: number | null
+  share_high?: number
+  n?: number
+  has_mid?: boolean
 }
 
 export interface TrendPoint {
@@ -40,13 +46,15 @@ export async function initDb(): Promise<void> {
   const worker = new Worker(bundle.mainWorker!)
   const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker)
   await db.instantiate(bundle.mainModule, bundle.pthreadWorker)
-  for (const f of ['estimates', 'trends']) {
+  for (const f of ['estimates', 'trends', 'percentages', 'pct_trends']) {
     await db.registerFileURL(`${f}.parquet`, abs(`data/${f}.parquet`),
       duckdb.DuckDBDataProtocol.HTTP, false)
   }
   conn = await db.connect()
   await conn.query(`CREATE TABLE estimates AS SELECT * FROM 'estimates.parquet'`)
   await conn.query(`CREATE TABLE trends AS SELECT * FROM 'trends.parquet'`)
+  await conn.query(`CREATE TABLE percentages AS SELECT * FROM 'percentages.parquet'`)
+  await conn.query(`CREATE TABLE pct_trends AS SELECT * FROM 'pct_trends.parquet'`)
 }
 
 // decimal year -> Date (inverse of lubridate::decimal_date)
@@ -102,6 +110,58 @@ export async function queryTrends(dv: string, iv: string, from: number, to: numb
     date: yearToDate(Number(d.year)),
     estimate: Number(d.estimate)
   }))
+}
+
+// Weighted % of each group on one side of the question ('high', 'mid', 'low')
+// or the net (high minus low, in percentage points).
+export async function queryPct(dv: string, iv: string, side: string, from: number, to: number): Promise<Estimate[]> {
+  const r = await rows(
+    `SELECT "group", file_id, source, date, year, pct, lower, upper,
+            share_low, share_mid, share_high, n, has_mid
+       FROM percentages
+      WHERE dv = ? AND iv = ? AND side = ? AND year >= ? AND year < ?
+      ORDER BY year`,
+    [dv, iv, side, from, to + 1]
+  )
+  return r.map((d) => ({
+    group: d.group as string,
+    file_id: d.file_id as string,
+    source: d.source as string,
+    date: new Date(`${d.date as string}T00:00:00Z`),
+    year: Number(d.year),
+    estimate: Number(d.pct),
+    lower: Number(d.lower),
+    upper: Number(d.upper),
+    share_low: Number(d.share_low),
+    share_mid: d.share_mid == null ? null : Number(d.share_mid),
+    share_high: Number(d.share_high),
+    n: Number(d.n),
+    has_mid: Boolean(d.has_mid)
+  }))
+}
+
+export async function queryPctTrends(dv: string, iv: string, side: string, from: number, to: number): Promise<TrendPoint[]> {
+  const r = await rows(
+    `SELECT "group", seg, year, pct
+       FROM pct_trends
+      WHERE dv = ? AND iv = ? AND side = ? AND year >= ? AND year < ?
+      ORDER BY "group", seg, year`,
+    [dv, iv, side, from, to + 1]
+  )
+  return r.map((d) => ({
+    group: d.group as string,
+    seg: Number(d.seg),
+    date: yearToDate(Number(d.year)),
+    estimate: Number(d.pct)
+  }))
+}
+
+// How many of this question's surveys offered a middle option?
+export async function middleInfo(dv: string): Promise<{ withMid: number; surveys: number }> {
+  const r = await rows(
+    `SELECT count(*) FILTER (WHERE has_mid) AS w, count(*) AS n
+       FROM (SELECT DISTINCT file_id, has_mid FROM percentages WHERE dv = ?)`, [dv])
+  return { withMid: Number(r[0].w), surveys: Number(r[0].n) }
 }
 
 // Surveys available per year for the selected DV and grouping (for the

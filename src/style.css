@@ -42,7 +42,7 @@ body {
 .brand-title { font-weight: 700; font-size: 16px; letter-spacing: 0.01em; white-space: nowrap; }
 .brand-sub { font-size: 12px; color: #bcccdc; white-space: nowrap; }
 
-.controls { display: flex; gap: 16px; margin-left: auto; min-width: 0; }
+.controls { display: flex; align-items: center; gap: 16px; margin-left: auto; min-width: 0; }
 
 .field { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #bcccdc; min-width: 0; }
 .field span { white-space: nowrap; }
@@ -62,6 +62,21 @@ select {
 }
 #iv { max-width: 240px; }
 select:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid #f0b429; outline-offset: 2px; }
+
+/* Segmented toggles: mode (top bar) and answer side (chart head) */
+.seg { display: inline-flex; border-radius: 7px; padding: 2px; background: #3e4c59; gap: 2px; flex: none; }
+.seg button {
+  font: inherit; font-size: 13px; font-weight: 600;
+  border: 0; border-radius: 5px; padding: 6px 12px;
+  background: transparent; color: #cbd2d9; cursor: pointer; white-space: nowrap;
+}
+.seg button:hover { color: #fff; }
+.seg button[aria-pressed="true"] { background: #fff; color: var(--ink); }
+.seg-light { background: var(--panel); border: 1px solid var(--line); margin-top: 8px; flex-wrap: wrap; }
+.seg-light button { color: var(--ink-2); padding: 5px 11px; }
+.seg-light button:hover { color: var(--ink); }
+.seg-light button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.seg[hidden] { display: none; }
 
 /* ── Main ────────────────────────────────────────────────────────────────── */
 
@@ -210,6 +225,7 @@ h1 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; }
   .chart { height: 62vh; min-height: 320px; }
   .topbar { flex-wrap: wrap; gap: 10px; padding: 10px 14px; }
   .controls { margin-left: 0; width: 100%; flex-direction: column; gap: 8px; }
+  #mode { align-self: flex-start; }
   .field { justify-content: space-between; width: 100%; }
   .field span { width: 6.5em; }
   select, #iv { max-width: none; flex: 1; width: 100%; }

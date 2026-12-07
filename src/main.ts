@@ -1,8 +1,11 @@
 import * as Plot from '@observablehq/plot'
 import './style.css'
-import { initDb, queryEstimates, queryTrends, querySurveyYears, type Estimate } from './db'
+import { initDb, queryEstimates, queryTrends, queryPct, queryPctTrends, middleInfo, querySurveyYears, type Estimate, type TrendPoint } from './db'
 
-interface DvMeta { id: string; label: string; theme: string; breaks: number[]; levels: string[] }
+interface DvMeta {
+  id: string; label: string; theme: string; breaks: number[]; levels: string[]
+  sides: { high: string; mid: string; low: string }
+}
 interface IvMeta {
   id: string; label: string; groups: string[]; colours: Record<string, string>
   default: string[]; controls: string[]
@@ -38,15 +41,27 @@ const els = {
   density: $('density'),
   reset: $<HTMLButtonElement>('reset'),
   count: $('count'),
-  brandSub: $('brand-sub')
+  brandSub: $('brand-sub'),
+  mode: $('mode'),
+  side: $('side')
 }
 
-interface State { dv: string; iv: string; from: number; to: number; hidden: Set<string>; trend: boolean }
+type Mode = 'mean' | 'pct'
+type Side = 'high' | 'mid' | 'low' | 'net'
+const SIDES: Side[] = ['high', 'mid', 'low', 'net']
+
+interface State {
+  dv: string; iv: string; from: number; to: number; hidden: Set<string>; trend: boolean
+  mode: Mode; side: Side
+}
 
 let meta: Meta
 let state: State
 let ready = false
 let renderToken = 0
+
+// Which surveys of the current question offered a middle option (set in buildSides)
+let midFormat: 'none' | 'all' | 'minority' | 'majority' = 'none'
 
 let MARGIN_LEFT = 150
 const MARGIN_RIGHT = 24
@@ -62,6 +77,8 @@ function readHash(): Partial<State> {
   if (p.get('to')) out.to = Number(p.get('to'))
   if (p.has('hide')) out.hidden = new Set(p.get('hide')!.split('|').filter(Boolean))
   if (p.get('trend') === '0') out.trend = false
+  if (p.get('m') === 'pct') out.mode = 'pct'
+  if (SIDES.includes(p.get('side') as Side)) out.side = p.get('side') as Side
   return out
 }
 
@@ -77,6 +94,10 @@ function writeHash(): void {
   const hidden = [...state.hidden]
   if (hidden.sort().join('|') !== defaultHidden.sort().join('|')) p.set('hide', hidden.join('|'))
   if (!state.trend) p.set('trend', '0')
+  if (state.mode === 'pct') {
+    p.set('m', 'pct')
+    if (state.side !== 'high') p.set('side', state.side)
+  }
   history.replaceState(null, '', `#${p.toString()}`)
 }
 
@@ -104,6 +125,46 @@ function buildSelects(): void {
   })
   els.trend.checked = state.trend
   els.trend.addEventListener('change', () => { state.trend = els.trend.checked; refresh(false) })
+
+  for (const b of els.mode.querySelectorAll<HTMLButtonElement>('button')) {
+    b.addEventListener('click', () => {
+      if (state.mode === b.dataset.v) return
+      state.mode = b.dataset.v as Mode
+      refresh(true)
+    })
+  }
+}
+
+function paintMode(): void {
+  for (const b of els.mode.querySelectorAll<HTMLButtonElement>('button')) {
+    b.setAttribute('aria-pressed', String(b.dataset.v === state.mode))
+  }
+}
+
+// Answer-side selector for percentage mode: "% Agree | % Neutral | % Disagree | Net"
+async function buildSides(): Promise<void> {
+  els.side.hidden = state.mode !== 'pct'
+  if (state.mode !== 'pct') return
+  const dv = currentDv()
+  const info = await middleInfo(dv.id)
+  midFormat = info.withMid === 0 ? 'none' : info.withMid === info.surveys ? 'all' : info.withMid < info.surveys / 2 ? 'minority' : 'majority'
+  const mid = info.withMid > 0
+  if (!mid && state.side === 'mid') state.side = 'high'
+  const options: [Side, string, string][] = [
+    ['high', `% ${dv.sides.high}`, `Percentage answering ${dv.sides.high.toLowerCase()}`],
+    ...(mid ? [['mid', `% ${dv.sides.mid}`, `Percentage choosing the middle option (${dv.sides.mid.toLowerCase()})`] as [Side, string, string]] : []),
+    ['low', `% ${dv.sides.low}`, `Percentage answering ${dv.sides.low.toLowerCase()}`],
+    ['net', 'Net', `${dv.sides.high} minus ${dv.sides.low.toLowerCase()}, in percentage points`]
+  ]
+  els.side.replaceChildren(...options.map(([v, label, title]) => {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.textContent = label
+    b.title = title
+    b.setAttribute('aria-pressed', String(v === state.side))
+    b.addEventListener('click', () => { if (state.side !== v) { state.side = v; refresh(false) } })
+    return b
+  }))
 }
 
 function buildLegend(): void {
@@ -216,7 +277,7 @@ function drawStripe(width: number): void {
   els.stripe.replaceChildren(p)
 }
 
-function draw(data: Estimate[], trends: Awaited<ReturnType<typeof queryTrends>>): void {
+function draw(data: Estimate[], trends: TrendPoint[]): void {
   const dv = currentDv()
   const iv = currentIv()
   const shown = iv.groups.filter((g) => !state.hidden.has(g))
@@ -245,8 +306,12 @@ function draw(data: Estimate[], trends: Awaited<ReturnType<typeof queryTrends>>)
     xd: new Date(r.date.getTime() + (shown.indexOf(r.group) - (k - 1) / 2) * gap * msPerPx)
   }))
 
-  const lo = Math.min(0, ...d.map((r) => r.lower))
-  const hi = Math.max(1, ...d.map((r) => r.upper))
+  const pctMode = state.mode === 'pct'
+  const net = pctMode && state.side === 'net'
+  // y axis: answer labels on the 0-1 scale (means), 0-100% or -100 to +100 points
+  const yTicks = !pctMode ? dv.breaks : net ? [-100, -50, 0, 50, 100] : [0, 25, 50, 75, 100]
+  const lo = !pctMode ? Math.min(0, ...d.map((r) => r.lower)) : net ? -100 : 0
+  const hi = !pctMode ? Math.max(1, ...d.map((r) => r.upper)) : 100
 
   // Axis labels: bold and larger. Answer labels on the y axis wrap onto
   // extra lines when they're wider than the left margin.
@@ -255,9 +320,40 @@ function draw(data: Estimate[], trends: Awaited<ReturnType<typeof queryTrends>>)
   const yPad = 8
   const maxChars = Math.max(6, Math.floor((MARGIN_LEFT - yPad - 6) / (axisFont * 0.6)))
   const tickFormat = (v: number) => {
+    if (net) return v === 0 ? 'Even' : wrapLabel(`${v > 0 ? '+' : '−'}${Math.abs(v)} ${v > 0 ? dv.sides.high : dv.sides.low}`.toLowerCase().replace(/^./, (c) => c.toUpperCase()), maxChars)
+    if (pctMode) return `${v}%`
     const i = dv.breaks.findIndex((b) => Math.abs(b - v) < 1e-6)
     return i >= 0 ? wrapLabel(dv.levels[i], maxChars) : ''
   }
+  // In percentage mode, a middle option ("neutral", "same") draws answers
+  // away from both sides, so shares from surveys with and without one aren't
+  // directly comparable. Whichever format is less common for this question
+  // gets open dots, so the exceptions stand out.
+  const openDot = (r: Estimate) => pctMode && state.side !== 'mid' && (midFormat === 'minority' ? !!r.has_mid : midFormat === 'majority' ? !r.has_mid : false)
+  const sideName = net ? 'Net' : pctMode ? dv.sides[state.side as 'high' | 'mid' | 'low'] : ''
+  const pctFmt = (x: number) => `${net && x > 0 ? '+' : ''}${x.toFixed(0)}${net ? ' pts' : '%'}`
+  // Full breakdown, one tooltip line per answer (prefixed so a side's name
+  // can't collide with the main channel's label)
+  const shareCh = (label: string, f: (r: Estimate) => number | null | undefined) =>
+    ({ value: (r: Estimate) => { const v = f(r); return v == null ? '—' : `${v.toFixed(0)}%` }, label: `  ${label}` })
+  const tipChannels: Record<string, Plot.ChannelValueSpec> = pctMode
+    ? {
+        Group: 'group', Survey: 'source',
+        Fielded: { value: (r: Estimate) => fmtDate(r.date), label: 'Fielded' },
+        [sideName]: { value: (r: Estimate) => `${pctFmt(r.estimate)}  (95% CI ${pctFmt(r.lower)} to ${pctFmt(r.upper)})`, label: sideName },
+        ...(net || state.side !== 'high' ? { _h: shareCh(dv.sides.high, (r) => r.share_high) } : {}),
+        ...(state.side !== 'mid' && midFormat !== 'none' ? { _m: shareCh(dv.sides.mid, (r) => r.share_mid) } : {}),
+        ...(net || state.side !== 'low' ? { _l: shareCh(dv.sides.low, (r) => r.share_low) } : {}),
+        Respondents: { value: (r: Estimate) => r.n!.toLocaleString('en-CA'), label: 'Respondents' }
+      }
+    : {
+        Group: 'group', Survey: 'source',
+        Fielded: { value: (r: Estimate) => fmtDate(r.date), label: 'Fielded' },
+        Estimate: { value: (r: Estimate) => fmt(r.estimate), label: 'Estimate' },
+        '95% CI': { value: (r: Estimate) => `${fmt(r.lower)} – ${fmt(r.upper)}`, label: '95% CI' }
+      }
+  const tipFormat: Record<string, boolean> = { x: false, y: false, fill: false, stroke: false, strokeWidth: false, r: false }
+  for (const k of Object.keys(tipChannels)) tipFormat[k] = true
   const axisText = { fontSize: axisFont, fontWeight: 'bold', fill: '#323f4b' } as const
 
   const p = Plot.plot({
@@ -269,25 +365,21 @@ function draw(data: Estimate[], trends: Awaited<ReturnType<typeof queryTrends>>)
     color: { domain: iv.groups, range: iv.groups.map((g) => iv.colours[g]) },
     marks: [
       Plot.gridX({ ticks: narrow ? 5 : 10 }),
-      Plot.gridY(dv.breaks),
+      Plot.gridY(yTicks),
+      net ? Plot.ruleY([0], { stroke: '#7b8794', strokeWidth: 1.5 }) : null,
       Plot.axisX({ ticks: narrow ? 5 : 10, label: null, ...axisText }),
-      Plot.axisY(dv.breaks, { tickFormat, label: null, tickSize: 0, tickPadding: yPad, lineHeight: 1.1, ...axisText }),
+      Plot.axisY(yTicks, { tickFormat, label: null, tickSize: 0, tickPadding: yPad, lineHeight: 1.1, ...axisText }),
       Plot.ruleX(pos, { x: 'xd', y1: 'lower', y2: 'upper', stroke: 'group', strokeOpacity: 0.28, strokeWidth: 2 }),
       state.trend
         ? Plot.line(t, { x: 'date', y: 'estimate', stroke: 'group', z: (r) => `${r.group}|${r.seg}`, strokeWidth: 2.6, curve: 'natural' })
         : null,
       Plot.dot(pos, {
-        x: 'xd', y: 'estimate', fill: 'group', r: width < 640 ? 4.5 : 5.5, stroke: 'white', strokeWidth: 1,
-        channels: {
-          Group: 'group', Survey: 'source',
-          Fielded: { value: (r: Estimate) => fmtDate(r.date), label: 'Fielded' },
-          Estimate: { value: (r: Estimate) => fmt(r.estimate), label: 'Estimate' },
-          '95% CI': { value: (r: Estimate) => `${fmt(r.lower)} – ${fmt(r.upper)}`, label: '95% CI' }
-        },
-        tip: {
-          format: { x: false, y: false, fill: false, Group: true, Survey: true, Fielded: true, Estimate: true, '95% CI': true },
-          fontSize: 12
-        }
+        x: 'xd', y: 'estimate', r: width < 640 ? 4.5 : 5.5,
+        fill: (r: Estimate) => (openDot(r) ? 'white' : iv.colours[r.group]),
+        stroke: (r: Estimate) => (openDot(r) ? iv.colours[r.group] : 'white'),
+        strokeWidth: (r: Estimate) => (openDot(r) ? 2 : 1),
+        channels: tipChannels,
+        tip: { format: tipFormat, fontSize: 12 }
       })
     ]
   })
@@ -302,18 +394,32 @@ async function refresh(structural: boolean): Promise<void> {
 
   const dv = currentDv()
   const iv = currentIv()
+  paintMode()
+  await buildSides()
+  if (token !== renderToken) return
+  const by = `By ${iv.label.replace(/^./, (c) => c.toLowerCase())} · ${state.from}–${state.to}`
+  const what = state.mode === 'mean' ? 'Average position'
+    : state.side === 'net' ? `Net: % ${dv.sides.high.toLowerCase()} minus % ${dv.sides.low.toLowerCase()}`
+    : `% ${dv.sides[state.side].toLowerCase()}`
   els.title.textContent = dv.label
-  els.subtitle.textContent = `By ${iv.label.replace(/^./, (c) => c.toLowerCase())} · ${state.from}–${state.to}`
-  els.note.innerHTML =
-    `Each dot is one survey: the group's estimated marginal mean on a 0–1 scale, from a weighted regression ` +
-    `controlling for ${listJoin(iv.controls)}. Bars are 95% confidence intervals. ` +
-    (state.trend ? 'Lines are loess trends, broken where no survey asked the question for more than ten years. ' : '') +
-    `Hover a dot for details. Data exported ${meta.exported}.`
+  els.subtitle.textContent = `${what} · ${by}`
+  const trendNote = state.trend ? 'Lines are loess trends, broken where no survey asked the question for more than ten years. ' : ''
+  els.note.innerHTML = state.mode === 'mean'
+    ? `Each dot is one survey: the group's estimated marginal mean on a 0–1 scale, from a weighted regression ` +
+      `controlling for ${listJoin(iv.controls)}. Bars are 95% confidence intervals. ` + trendNote +
+      `Hover a dot for details. Data exported ${meta.exported}.`
+    : `Each dot is one survey: the weighted percentage of the group giving that answer (not adjusted for other ` +
+      `characteristics; “don’t know” and refusals excluded). Agree/disagree scales are collapsed to their two sides. ` +
+      (state.side !== 'mid' && (midFormat === 'minority' || midFormat === 'majority')
+        ? (midFormat === 'minority'
+          ? `<b>Open dots</b> mark surveys that also offered a middle option (“${dv.sides.mid.toLowerCase()}”), which lowers both sides’ shares. `
+          : `<b>Open dots</b> mark surveys that offered no middle option (“${dv.sides.mid.toLowerCase()}”), which raises both sides’ shares. `)
+        : '') +
+      `Bars are 95% confidence intervals. ` + trendNote + `Hover a dot for the full breakdown. Data exported ${meta.exported}.`
 
-  const [data, trends] = await Promise.all([
-    queryEstimates(state.dv, state.iv, state.from, state.to),
-    queryTrends(state.dv, state.iv, state.from, state.to)
-  ])
+  const [data, trends] = await Promise.all(state.mode === 'mean'
+    ? [queryEstimates(state.dv, state.iv, state.from, state.to), queryTrends(state.dv, state.iv, state.from, state.to)]
+    : [queryPct(state.dv, state.iv, state.side, state.from, state.to), queryPctTrends(state.dv, state.iv, state.side, state.from, state.to)])
   if (token !== renderToken) return
   const surveys = new Set(data.map((r) => r.file_id)).size
   els.count.textContent = `${surveys} survey${surveys === 1 ? '' : 's'}`
@@ -354,7 +460,9 @@ function stateFromHash(): State {
   return {
     dv, iv: ivId, from, to,
     hidden: h.hidden ? new Set([...h.hidden].filter((g) => iv.groups.includes(g))) : defaultHidden(iv),
-    trend: h.trend ?? true
+    trend: h.trend ?? true,
+    mode: h.mode ?? 'mean',
+    side: h.side ?? 'high'
   }
 }
 
