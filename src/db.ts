@@ -271,3 +271,11 @@ export async function queryShares(dv: string, iv: string, from: number, to: numb
     high_strong: d.share_high_strong == null ? null : Number(d.share_high_strong)
   }))
 }
+
+// Survey vendors, alphabetical (case-insensitive, so "Canadian…" precedes "CVPA…")
+export async function querySources(): Promise<{ source: string; surveys: number }[]> {
+  const r = await rows(
+    `SELECT source, count(DISTINCT file_id) AS n FROM percentages GROUP BY source`, [])
+  return r.map((d) => ({ source: d.source as string, surveys: Number(d.n) }))
+    .sort((a, b) => a.source.localeCompare(b.source, 'en-CA', { sensitivity: 'base' }))
+}

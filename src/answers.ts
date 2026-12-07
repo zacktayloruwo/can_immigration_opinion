@@ -119,19 +119,20 @@ export function drawBreakdown(a: BreakdownArgs): SVGElement | HTMLElement {
     let y = 0
     return parts.map(([part, v]) => { const seg = { ...r, part, y1: y, y2: y + v, v }; y += v; return seg }).filter((x) => x.v > 0.05)
   })
-  const axisText = { fontSize: narrow ? 12 : 14, fontWeight: 'bold', fill: '#323f4b' } as const
+  // axis labels as in the main chart: bold, 15px (12px on narrow screens)
+  const axisText = { fontSize: narrow ? 12 : 15, fontWeight: 'bold', fill: '#323f4b' } as const
   return Plot.plot({
     width: a.width, height: Math.max(a.height, (narrow ? 110 : 120) * groups.length + 60),
-    marginLeft: 44, marginRight: 12, marginTop: 28, marginBottom: 30,
+    marginLeft: narrow ? 48 : 58, marginRight: 12, marginTop: 30, marginBottom: narrow ? 30 : 36,
     style: { fontSize: '12px', fontFamily: 'inherit' },
     fy: { domain: groups, label: null, padding: 0.22, axis: null },
     x: { type: 'utc', domain: [new Date(Date.UTC(a.from, 0, 1)), new Date(Date.UTC(a.to + 1, 0, 1))], label: null, ticks: narrow ? 5 : 10 },
     y: { domain: [0, 100], label: null },
     color: { domain: Object.keys(PART_COLOUR), range: Object.values(PART_COLOUR) },
     marks: [
-      Plot.text(groups, { fy: (g: string) => g, text: (g: string) => g, frameAnchor: 'top-left', dy: -16, ...axisText }),
-      Plot.axisY({ ticks: pctTicks, tickFormat: pctFmt, fontSize: 10 }),
-      Plot.axisX({ fontSize: 11, label: null }),
+      Plot.text(groups, { fy: (g: string) => g, text: (g: string) => g, frameAnchor: 'top-left', dy: -18, ...axisText }),
+      Plot.axisY({ ticks: pctTicks, tickFormat: pctFmt, label: null, tickSize: 0, tickPadding: 8, ...axisText }),
+      Plot.axisX({ ticks: narrow ? 5 : 10, label: null, ...axisText }),
       // one vertical line per year (darker every five), behind the columns
       Plot.ruleX(years, { x: (y: number) => new Date(Date.UTC(y, 0, 1)), stroke: (y: number) => (y % 5 === 0 ? '#cbd2d9' : '#eef0f2'), strokeWidth: 1 }),
       Plot.rect(stack, {

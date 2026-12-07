@@ -1,7 +1,8 @@
 import * as Plot from '@observablehq/plot'
 import './style.css'
-import { initDb, queryEstimates, queryTrends, queryPct, queryPctTrends, queryGaps, queryGapTrends, queryShares, middleInfo, type Estimate, type GapRow, type ShareRow, type TrendPoint } from './db'
+import { initDb, querySources, yearToDate, queryEstimates, queryTrends, queryPct, queryPctTrends, queryGaps, queryGapTrends, queryShares, middleInfo, type Estimate, type GapRow, type ShareRow, type TrendPoint } from './db'
 import { snapshotPlot } from './snapshot'
+import { segmentedTrend } from './loess'
 import { drawAnswers, drawBreakdown, partsPresent, partNames, PART_COLOUR, type Side as AnsSide } from './answers'
 
 interface DvMeta {
@@ -20,6 +21,8 @@ interface Meta {
   ivs: IvMeta[]
   government: { start: string; end: string; party: string }[]
   gov_colours: Record<string, string>
+  // C.D. Howe Business Cycle Council chronology; end is exclusive
+  recessions: { start: string; end: string; peak: string; trough: string }[]
   year_range: [number, number]
   n_surveys: number
 }
@@ -54,7 +57,8 @@ const els = {
   ga: $<HTMLSelectElement>('ga'),
   gb: $<HTMLSelectElement>('gb'),
   swap: $<HTMLButtonElement>('swap'),
-  card: $('card')
+  card: $('card'),
+  srcPop: $('src-pop')
 }
 
 type Mode = 'mean' | 'pct'
@@ -67,6 +71,7 @@ interface State {
   mode: Mode; side: Side
   points: boolean
   view: View; ga: string; gb: string   // gap view: group A minus group B
+  excl: Set<string>                     // survey vendors left out (default: none)
 }
 
 let meta: Meta
@@ -98,6 +103,7 @@ function readHash(): Partial<State> {
   if (p.get('v') === 'gap' || p.get('v') === 'stack') out.view = p.get('v') as View
   if (p.get('a')) out.ga = p.get('a')!
   if (p.get('b')) out.gb = p.get('b')!
+  if (p.get('ex')) out.excl = new Set(p.get('ex')!.split('|').filter(Boolean))
   return out
 }
 
@@ -124,6 +130,7 @@ function writeHash(): void {
     const [da, db] = iv.gap_default ?? ['', '']
     if (state.ga !== da || state.gb !== db) { p.set('a', state.ga); p.set('b', state.gb) }
   }
+  if (state.excl.size) p.set('ex', [...state.excl].sort().join('|'))
   history.replaceState(null, '', `#${p.toString()}`)
 }
 
@@ -337,7 +344,7 @@ const cardGroups = () => {
 
 async function paintRug(): Promise<void> {
   const [lo, hi] = meta.year_range
-  rugRows = await queryShares(state.dv, state.iv, lo, hi)
+  rugRows = keep(await queryShares(state.dv, state.iv, lo, hi))
   const surveys = [...new Map(rugRows.map((r) => [r.file_id, r])).values()]
   if (pinned && !surveys.some((sv) => sv.file_id === pinned)) pinned = null
   els.density.replaceChildren(...surveys.map((sv) => {
@@ -398,6 +405,140 @@ function showCard(fid: string | null): void {
   els.card.style.left = `${Math.max(8, Math.min(bar.width - width - 8, tx - width / 2))}px`
 }
 
+// ── Survey vendors ───────────────────────────────────────────────────────────
+// The "N surveys" button opens a list of vendors to include (default: all).
+// With any left out, trends are refitted in the browser on the remaining
+// surveys (src/loess.ts reproduces the export script's R loess exactly).
+
+let sources: { source: string; surveys: number }[] = []
+
+const keep = <T extends { source: string }>(rows: T[]): T[] =>
+  state.excl.size ? rows.filter((r) => !state.excl.has(r.source)) : rows
+
+// Survey points and trends for one series family. Unfiltered: the precomputed
+// trends. Filtered: refit on the kept surveys over all years (so the trend
+// doesn't depend on the year window), then cut to the window; percentage
+// bands are clipped to their possible range, as in the export.
+async function series<T extends Estimate>(
+  fetchData: (from: number, to: number) => Promise<T[]>,
+  fetchTrends: (from: number, to: number) => Promise<TrendPoint[]>,
+  clip: [number, number] | null
+): Promise<{ data: T[]; trends: TrendPoint[]; all: number }> {
+  if (!state.excl.size) {
+    const [data, trends] = await Promise.all([fetchData(state.from, state.to), fetchTrends(state.from, state.to)])
+    return { data, trends, all: new Set(data.map((r) => r.file_id)).size }
+  }
+  const [lo, hi] = meta.year_range
+  const full = await fetchData(lo, hi)
+  const kept = keep(full)
+  const inWin = (y: number) => y >= state.from && y < state.to + 1
+  const trends: TrendPoint[] = []
+  for (const g of new Set(kept.map((r) => r.group))) {
+    for (const { seg, fit } of segmentedTrend(kept.filter((r) => r.group === g))) {
+      for (const f of fit) {
+        if (!inWin(f.x)) continue
+        const c = (v: number | null) => (v == null || !clip ? v : Math.min(clip[1], Math.max(clip[0], v)))
+        trends.push({ group: g, seg, date: yearToDate(f.x), estimate: f.estimate, lower: c(f.lower), upper: c(f.upper) })
+      }
+    }
+  }
+  return {
+    data: kept.filter((r) => inWin(r.year)),
+    trends,
+    all: new Set(full.filter((r) => inWin(r.year)).map((r) => r.file_id)).size
+  }
+}
+
+function setCount(shown: number, all: number): void {
+  const n = state.excl.size ? `${shown} of ${all}` : String(shown)
+  els.count.textContent = `${n} survey${all === 1 && !state.excl.size ? '' : 's'}`
+  els.count.classList.toggle('filtered', state.excl.size > 0)
+  els.count.setAttribute('aria-expanded', String(!els.srcPop.hidden))
+}
+
+// Vendors' survey counts for the current question (all years)
+async function vendorCounts(): Promise<Map<string, number>> {
+  const [lo, hi] = meta.year_range
+  const rows = await queryShares(state.dv, state.iv, lo, hi)
+  const m = new Map<string, Set<string>>()
+  for (const r of rows) { if (!m.has(r.source)) m.set(r.source, new Set()); m.get(r.source)!.add(r.file_id) }
+  return new Map([...m].map(([k, v]) => [k, v.size]))
+}
+
+async function paintSrcPop(): Promise<void> {
+  if (els.srcPop.hidden) return
+  const counts = await vendorCounts()
+  const head = document.createElement('div')
+  head.className = 'card-head'
+  head.innerHTML = '<b>Survey vendors</b>'
+  const x = document.createElement('button')
+  x.type = 'button'; x.className = 'card-close'; x.textContent = '✕'; x.setAttribute('aria-label', 'Close')
+  x.addEventListener('click', () => toggleSrcPop(false))
+  head.appendChild(x)
+  const list = document.createElement('div')
+  list.className = 'src-list'
+  const included = sources.filter((s) => !state.excl.has(s.source))
+  for (const s of sources) {
+    const n = counts.get(s.source) ?? 0
+    const lab = document.createElement('label')
+    lab.className = 'src-item' + (n === 0 ? ' none' : '')
+    const cb = document.createElement('input')
+    cb.type = 'checkbox'
+    cb.checked = !state.excl.has(s.source)
+    // keep at least one vendor
+    cb.disabled = cb.checked && included.length === 1
+    cb.addEventListener('change', () => {
+      if (cb.checked) state.excl.delete(s.source); else state.excl.add(s.source)
+      refresh(true)
+    })
+    const name = document.createElement('span')
+    name.textContent = s.source
+    const cnt = document.createElement('span')
+    cnt.className = 'src-n'
+    cnt.textContent = String(n)
+    cnt.title = `${n} survey${n === 1 ? '' : 's'} asked this question`
+    lab.append(cb, name, cnt)
+    list.appendChild(lab)
+  }
+  const foot = document.createElement('div')
+  foot.className = 'src-foot'
+  const all = document.createElement('button')
+  all.type = 'button'
+  all.textContent = 'Include all'
+  all.disabled = state.excl.size === 0
+  all.addEventListener('click', () => { state.excl.clear(); refresh(true) })
+  const hint = document.createElement('span')
+  hint.textContent = 'Numbers: surveys asking this question.'
+  foot.append(hint, all)
+  els.srcPop.replaceChildren(head, list, foot)
+  // sit just above the count button, right edges aligned (kept on screen),
+  // with the bottom arrow pointing at the button's centre
+  const bar = els.srcPop.parentElement!.getBoundingClientRect(), btn = els.count.getBoundingClientRect()
+  els.srcPop.style.bottom = `${bar.bottom - btn.top + 10}px`
+  els.srcPop.style.right = `${Math.max(8, bar.right - btn.right)}px`
+  const pop = els.srcPop.getBoundingClientRect()
+  els.srcPop.style.setProperty('--tip-x', `${btn.left + btn.width / 2 - pop.left}px`)
+}
+
+function toggleSrcPop(open = els.srcPop.hidden): void {
+  els.srcPop.hidden = !open
+  els.count.setAttribute('aria-expanded', String(open))
+  if (open) { els.card.hidden = true; paintSrcPop() }
+}
+
+function setupSources(): void {
+  els.count.addEventListener('click', (e) => { e.stopPropagation(); toggleSrcPop() })
+  document.addEventListener('click', (e) => {
+    if (!els.srcPop.hidden && !els.srcPop.contains(e.target as Node)) toggleSrcPop(false)
+  })
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !els.srcPop.hidden) { toggleSrcPop(false); els.count.focus() } })
+}
+
+const filterNote = (trends = true) => state.excl.size
+  ? ` <b>Vendors left out:</b> ${[...state.excl].sort().join(', ')}` +
+    (trends ? '; trend lines are refitted to the remaining surveys.' : '.')
+  : ''
+
 // ── Chart ────────────────────────────────────────────────────────────────────
 
 const fmt = (x: number) => x.toFixed(2)
@@ -431,7 +572,28 @@ function drawStripe(width: number): void {
       Plot.text(['Party in power'], { frameAnchor: 'left', dx: -10, textAnchor: 'end', fontSize: 12, fill: '#52606d' })
     ]
   })
-  els.stripe.replaceChildren(p)
+  // Recessions: white = expansion, 40% grey = recession (month after the
+  // peak through the trough month)
+  const ym = (s: string) => new Date(`${s}-01T00:00:00Z`).toLocaleDateString('en-CA', { year: 'numeric', month: 'long', timeZone: 'UTC' })
+  const recs = (meta.recessions ?? [])
+    .map((r) => ({ start: new Date(`${r.start}T00:00:00Z`), end: new Date(`${r.end}T00:00:00Z`), peak: r.peak, trough: r.trough }))
+    .filter((r) => r.end > x0 && r.start < x1)
+    .map((r) => ({ ...r, start: r.start < x0 ? x0 : r.start, end: r.end > x1 ? x1 : r.end }))
+  const r = Plot.plot({
+    width, height: 14,
+    marginLeft: MARGIN_LEFT, marginRight: MARGIN_RIGHT, marginTop: 0, marginBottom: 4,
+    x: { domain: [x0, x1], axis: null },
+    y: { axis: null, domain: [0, 1] },
+    marks: [
+      Plot.rectY([{ a: x0, b: x1 }], { x1: 'a', x2: 'b', y1: 0, y2: 1, fill: '#ffffff', stroke: '#e4e7eb', inset: 0.5 }),
+      Plot.rectY(recs, {
+        x1: 'start', x2: 'end', y1: 0, y2: 1, fill: '#999999', inset: 0.5,
+        title: (d) => `Recession: ${ym(d.peak)} peak to ${ym(d.trough)} trough (C.D. Howe Institute Business Cycle Council)`
+      }),
+      Plot.text(['Recessions'], { frameAnchor: 'left', dx: -10, textAnchor: 'end', fontSize: 12, fill: '#52606d' })
+    ]
+  })
+  els.stripe.replaceChildren(p, r)
 }
 
 function draw(data: Estimate[], trends: TrendPoint[]): void {
@@ -722,10 +884,10 @@ async function drawDistribution(token: number): Promise<void> {
   const empty = `<div class="status">No surveys asked this question between ${state.from} and ${state.to}. Widen the year range below.</div>`
 
   if (state.view === 'stack') {
-    const rows = await queryShares(state.dv, state.iv, state.from, state.to)
+    const allRows = await queryShares(state.dv, state.iv, state.from, state.to)
     if (token !== renderToken) return
-    const n = new Set(rows.map((r) => r.file_id)).size
-    els.count.textContent = `${n} survey${n === 1 ? '' : 's'}`
+    const rows = keep(allRows)
+    setCount(new Set(rows.map((r) => r.file_id)).size, new Set(allRows.map((r) => r.file_id)).size)
     if (!rows.length) { els.chart.innerHTML = empty; return }
     const names = partNames(dv.sides, dv.strong)
     const parts = partsPresent(rows)
@@ -748,20 +910,20 @@ async function drawDistribution(token: number): Promise<void> {
       (graded ? `Dark shades are the scale's end points (“${dv.strong.high.toLowerCase()}”), light shades the inner points; a mid tone ` +
         `marks surveys that offered only a plain ${dv.sides.high.toLowerCase()}/${dv.sides.low.toLowerCase()} on that side. ` : '') +
       `Weighted percentages, not adjusted for other ` +
-      `characteristics; “don’t know” and refusals excluded. Hover a column for its full breakdown. Data exported ${meta.exported}.`
+      `characteristics; “don’t know” and refusals excluded. Hover a column for its full breakdown.` + filterNote(false) + ` Data exported ${meta.exported}.`
     return
   }
 
   // All answers: middle panel only when at least a quarter of surveys offered one
   const showMid = midCount.withMid > 0 && midCount.withMid / Math.max(1, midCount.surveys) >= 0.25
   const sides: AnsSide[] = showMid ? ['high', 'mid', 'low'] : ['high', 'low']
-  const [est, trends] = await Promise.all([
-    Promise.all(sides.map((sd) => queryPct(state.dv, state.iv, sd, state.from, state.to).then((t) => t.map((r) => ({ ...r, side: sd }))))).then((x) => x.flat()),
-    Promise.all(sides.map((sd) => queryPctTrends(state.dv, state.iv, sd, state.from, state.to).then((t) => t.map((r) => ({ ...r, side: sd }))))).then((x) => x.flat())
-  ])
+  const per = await Promise.all(sides.map((sd) => series(
+    (f, t) => queryPct(state.dv, state.iv, sd, f, t), (f, t) => queryPctTrends(state.dv, state.iv, sd, f, t), [0, 100])
+    .then((r) => ({ est: r.data.map((x) => ({ ...x, side: sd })), trends: r.trends.map((x) => ({ ...x, side: sd })), all: r.all }))))
   if (token !== renderToken) return
-  const n = new Set(est.map((r) => r.file_id)).size
-  els.count.textContent = `${n} survey${n === 1 ? '' : 's'}`
+  const est = per.flatMap((p) => p.est)
+  const trends = per.flatMap((p) => p.trends)
+  setCount(new Set(est.map((r) => r.file_id)).size, Math.max(...per.map((p) => p.all)))
   if (!est.length) { els.chart.innerHTML = empty; return }
   const box = scrollBox()
   box.appendChild(drawAnswers({ sides, names: dv.sides, groups, colours: iv.colours, allGroups: iv.groups,
@@ -772,11 +934,12 @@ async function drawDistribution(token: number): Promise<void> {
   els.note.innerHTML = (state.points
     ? 'One panel per answer, “strongly” and “somewhat” combined. Each dot is one survey: the weighted percentage of the group giving that answer, with its 95% confidence interval. '
     : 'One panel per answer, “strongly” and “somewhat” combined. Lines are loess trends of the weighted percentages, with 95% confidence bands (none where too few surveys). ') +
-    'Not adjusted for other characteristics; “don’t know” and refusals excluded.' + midNote + ` Data exported ${meta.exported}.`
+    'Not adjusted for other characteristics; “don’t know” and refusals excluded.' + midNote + filterNote() + ` Data exported ${meta.exported}.`
 }
 
 async function refresh(structural: boolean): Promise<void> {
   if (!ready) return
+  paintSrcPop()
   const token = ++renderToken
   buildLegend()
   buildPair()
@@ -836,23 +999,25 @@ async function refresh(structural: boolean): Promise<void> {
   if (state.view === 'gap') {
     els.note.innerHTML = gapNote()
     const side = state.mode === 'mean' ? '' : state.side
-    const [data, trends] = await Promise.all([
-      queryGaps(state.mode, side, state.dv, state.iv, state.ga, state.gb, state.from, state.to),
-      queryGapTrends(state.mode, side, state.dv, state.iv, state.ga, state.gb, state.from, state.to)
-    ])
+    const { data, trends, all } = await series(
+      (f, t) => queryGaps(state.mode, side, state.dv, state.iv, state.ga, state.gb, f, t),
+      (f, t) => queryGapTrends(state.mode, side, state.dv, state.iv, state.ga, state.gb, f, t), null)
     if (token !== renderToken) return
-    els.count.textContent = `${data.length} survey${data.length === 1 ? '' : 's'}`
+    els.note.innerHTML += filterNote()
+    setCount(data.length, all)
     drawGap(data, trends)
     if (structural) paintRug(); else showCard(pinned)
     return
   }
 
-  const [data, trends] = await Promise.all(state.mode === 'mean'
-    ? [queryEstimates(state.dv, state.iv, state.from, state.to), queryTrends(state.dv, state.iv, state.from, state.to)]
-    : [queryPct(state.dv, state.iv, state.side, state.from, state.to), queryPctTrends(state.dv, state.iv, state.side, state.from, state.to)])
+  const side = state.side as 'high' | 'mid' | 'low' | 'net'
+  const { data, trends, all } = state.mode === 'mean'
+    ? await series((f, t) => queryEstimates(state.dv, state.iv, f, t), (f, t) => queryTrends(state.dv, state.iv, f, t), null)
+    : await series((f, t) => queryPct(state.dv, state.iv, side, f, t), (f, t) => queryPctTrends(state.dv, state.iv, side, f, t),
+        side === 'net' ? [-100, 100] : [0, 100])
   if (token !== renderToken) return
-  const surveys = new Set(data.map((r) => r.file_id)).size
-  els.count.textContent = `${surveys} survey${surveys === 1 ? '' : 's'}`
+  els.note.innerHTML += filterNote()
+  setCount(new Set(data.map((r) => r.file_id)).size, all)
   draw(data, trends)
   if (structural) paintRug(); else showCard(pinned)
 }
@@ -895,6 +1060,8 @@ function stateFromHash(): State {
     mode: h.mode ?? 'mean',
     side: h.side ?? 'high',
     view: h.view ?? 'groups',
+    // checked against the vendor list once the database is up
+    excl: new Set([...(h.excl ?? [])].filter((s) => !sources.length || sources.some((x) => x.source === s))),
     ...gapPair(iv, h.ga, h.gb)
   }
 }
@@ -924,6 +1091,7 @@ async function main(): Promise<void> {
   meta = await fetch(new URL('data/meta.json', document.baseURI)).then((r) => r.json())
   const [lo, hi] = meta.year_range
   state = stateFromHash()
+  setupSources()
   els.brandSub.textContent = `${lo}–${hi} · ${meta.n_surveys} surveys`
 
   buildSelects()
@@ -937,6 +1105,8 @@ async function main(): Promise<void> {
     els.status.classList.add('error')
     return
   }
+  sources = await querySources()
+  state.excl = new Set([...state.excl].filter((s) => sources.some((x) => x.source === s)))
   ready = true
   await refresh(true)
 

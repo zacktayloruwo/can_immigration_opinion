@@ -14,6 +14,7 @@ The **Mean | %** toggle in the top bar switches between two measures: the averag
 - **Bars are 95% confidence intervals.**
 - **Lines are loess trends** (span 0.75, degree 2), broken wherever no survey asked the question for more than ten years.
 - **The band above the chart** shows which party formed the federal government.
+- **The Recessions bar** below it shades Canadian recessions (grey) from the C.D. Howe Institute Business Cycle Council's chronology (2021 revision; no recession called since), running from the month after each peak through the trough month.
 
 Untick **Survey points** to hide the individual survey estimates and show only the trend lines, each with a shaded 95% confidence band (computed as in ggplot's `geom_smooth`; there's no band where a run has too few surveys to estimate one).
 
@@ -32,6 +33,10 @@ Untick **Survey points** to hide the individual survey estimates and show only t
 ### Survey rug and card
 
 The grey ticks above the year slider are the surveys that asked the question, one tick each. Hover a tick to see that survey's answers by group as diverging bars centred on the middle option; click it to keep the card open (✕ closes it). In the gap view the card shows the two groups being compared.
+
+### Survey vendors
+
+The **N surveys** button at the bottom right opens a list of survey vendors (Gallup, Environics, the Canadian Election Study, …), each with the number of its surveys that asked the current question. Untick a vendor to leave its surveys out of every view; the button then reads "21 of 45 surveys" and the note under the chart names what's left out. The choice is kept in the link (`ex=`). With any vendor left out, trend lines and bands are refitted in the browser to the remaining surveys (`src/loess.ts`). It reproduces R's default `loess()` (k-d tree interpolation and approximate degrees of freedom) and matches the precomputed trends to within 1e-11 on every series when no vendor is left out.
 
 ### Compare by: None
 
