@@ -239,7 +239,7 @@ function draw(data: Estimate[], trends: Awaited<ReturnType<typeof queryTrends>>)
   const [x0, x1] = xDomain()
   const msPerPx = (x1.getTime() - x0.getTime()) / Math.max(1, width - MARGIN_LEFT - MARGIN_RIGHT)
   const k = shown.length
-  const gap = Math.min(5, 14 / Math.max(1, k - 1))
+  const gap = Math.min(7, 18 / Math.max(1, k - 1))
   const pos = d.map((r) => ({
     ...r,
     xd: new Date(r.date.getTime() + (shown.indexOf(r.group) - (k - 1) / 2) * gap * msPerPx)
@@ -272,12 +272,12 @@ function draw(data: Estimate[], trends: Awaited<ReturnType<typeof queryTrends>>)
       Plot.gridY(dv.breaks),
       Plot.axisX({ ticks: narrow ? 5 : 10, label: null, ...axisText }),
       Plot.axisY(dv.breaks, { tickFormat, label: null, tickSize: 0, tickPadding: yPad, lineHeight: 1.1, ...axisText }),
-      Plot.ruleX(pos, { x: 'xd', y1: 'lower', y2: 'upper', stroke: 'group', strokeOpacity: 0.55, strokeWidth: 2 }),
+      Plot.ruleX(pos, { x: 'xd', y1: 'lower', y2: 'upper', stroke: 'group', strokeOpacity: 0.28, strokeWidth: 2 }),
       state.trend
         ? Plot.line(t, { x: 'date', y: 'estimate', stroke: 'group', z: (r) => `${r.group}|${r.seg}`, strokeWidth: 2.6, curve: 'natural' })
         : null,
       Plot.dot(pos, {
-        x: 'xd', y: 'estimate', fill: 'group', r: 3.6, stroke: 'white', strokeWidth: 0.8,
+        x: 'xd', y: 'estimate', fill: 'group', r: width < 640 ? 4.5 : 5.5, stroke: 'white', strokeWidth: 1,
         channels: {
           Group: 'group', Survey: 'source',
           Fielded: { value: (r: Estimate) => fmtDate(r.date), label: 'Fielded' },
