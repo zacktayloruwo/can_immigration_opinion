@@ -126,14 +126,15 @@
     {
       "id": "vote",
       "label": "Party",
-      "groups": ["Liberal", "PC / Conservative", "NDP", "Bloc Québécois"],
+      "groups": ["Liberal", "PC / Conservative", "NDP", "Bloc Québécois", "Reform / Alliance"],
       "colours": {
         "Liberal": "#C0392B",
         "PC / Conservative": "#2471A3",
         "NDP": "#E67E22",
-        "Bloc Québécois": "#16A085"
+        "Bloc Québécois": "#16A085",
+        "Reform / Alliance": "#D81B60"
       },
-      "default": ["Liberal", "PC / Conservative", "NDP"],
+      "default": ["Liberal", "PC / Conservative", "NDP", "Reform / Alliance"],
       "controls": ["age group", "region", "gender", "education"],
       "gap_default": ["PC / Conservative", "Liberal"]
     },
