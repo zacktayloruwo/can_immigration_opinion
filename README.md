@@ -15,6 +15,8 @@ The **Average / Percent** toggle in the top bar switches between two measures.
 - **Lines are loess trends** (span 0.75, degree 2), broken wherever no survey asked the question for more than ten years.
 - **The band above the chart** shows which party formed the federal government.
 
+Untick **Survey points** to hide the individual survey estimates and show only the trend lines, each with a shaded 95% confidence band (computed as in ggplot's `geom_smooth`; there's no band where a run has too few surveys to estimate one).
+
 ### Percent
 
 - **Each dot is the weighted percentage of a group giving one answer.** These are descriptive shares, not adjusted for other characteristics; "don't know" and refusals are excluded. Agree/disagree scales are collapsed to their two sides.

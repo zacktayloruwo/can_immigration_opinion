@@ -29,6 +29,7 @@ const els = {
   subtitle: $('subtitle'),
   legend: $('legend'),
   trend: $<HTMLInputElement>('trend'),
+  points: $<HTMLInputElement>('points'),
   stripe: $('stripe'),
   chart: $('chart'),
   status: $('status'),
@@ -53,6 +54,7 @@ const SIDES: Side[] = ['high', 'mid', 'low', 'net']
 interface State {
   dv: string; iv: string; from: number; to: number; hidden: Set<string>; trend: boolean
   mode: Mode; side: Side
+  points: boolean
 }
 
 let meta: Meta
@@ -77,6 +79,7 @@ function readHash(): Partial<State> {
   if (p.get('to')) out.to = Number(p.get('to'))
   if (p.has('hide')) out.hidden = new Set(p.get('hide')!.split('|').filter(Boolean))
   if (p.get('trend') === '0') out.trend = false
+  if (p.get('pts') === '0') out.points = false
   if (p.get('m') === 'pct') out.mode = 'pct'
   if (SIDES.includes(p.get('side') as Side)) out.side = p.get('side') as Side
   return out
@@ -94,6 +97,7 @@ function writeHash(): void {
   const hidden = [...state.hidden]
   if (hidden.sort().join('|') !== defaultHidden.sort().join('|')) p.set('hide', hidden.join('|'))
   if (!state.trend) p.set('trend', '0')
+  if (!state.points) p.set('pts', '0')
   if (state.mode === 'pct') {
     p.set('m', 'pct')
     if (state.side !== 'high') p.set('side', state.side)
@@ -125,6 +129,8 @@ function buildSelects(): void {
   })
   els.trend.checked = state.trend
   els.trend.addEventListener('change', () => { state.trend = els.trend.checked; refresh(false) })
+  els.points.checked = state.points
+  els.points.addEventListener('change', () => { state.points = els.points.checked; refresh(false) })
 
   for (const b of els.mode.querySelectorAll<HTMLButtonElement>('button')) {
     b.addEventListener('click', () => {
@@ -133,6 +139,14 @@ function buildSelects(): void {
       refresh(true)
     })
   }
+}
+
+// With the survey points hidden, the trend line (with its 95% band) is all
+// that's left, so the trend toggle is forced on.
+function paintToggles(): void {
+  els.points.checked = state.points
+  els.trend.disabled = !state.points
+  els.trend.checked = state.trend || !state.points
 }
 
 function paintMode(): void {
@@ -310,8 +324,13 @@ function draw(data: Estimate[], trends: TrendPoint[]): void {
   const net = pctMode && state.side === 'net'
   // y axis: answer labels on the 0-1 scale (means), 0-100% or -100 to +100 points
   const yTicks = !pctMode ? dv.breaks : net ? [-100, -50, 0, 50, 100] : [0, 25, 50, 75, 100]
-  const lo = !pctMode ? Math.min(0, ...d.map((r) => r.lower)) : net ? -100 : 0
-  const hi = !pctMode ? Math.max(1, ...d.map((r) => r.upper)) : 100
+  const points = state.points
+  const showTrend = state.trend || !points
+  const bandRows = t.filter((r) => r.lower != null && r.upper != null)
+  const spanLo = points ? d.map((r) => r.lower) : bandRows.map((r) => r.lower as number)
+  const spanHi = points ? d.map((r) => r.upper) : bandRows.map((r) => r.upper as number)
+  const lo = !pctMode ? Math.min(0, ...spanLo) : net ? -100 : 0
+  const hi = !pctMode ? Math.max(1, ...spanHi) : 100
 
   // Axis labels: bold and larger. Answer labels on the y axis wrap onto
   // extra lines when they're wider than the left margin.
@@ -369,11 +388,34 @@ function draw(data: Estimate[], trends: TrendPoint[]): void {
       net ? Plot.ruleY([0], { stroke: '#7b8794', strokeWidth: 1.5 }) : null,
       Plot.axisX({ ticks: narrow ? 5 : 10, label: null, ...axisText }),
       Plot.axisY(yTicks, { tickFormat, label: null, tickSize: 0, tickPadding: yPad, lineHeight: 1.1, ...axisText }),
-      Plot.ruleX(pos, { x: 'xd', y1: 'lower', y2: 'upper', stroke: 'group', strokeOpacity: 0.28, strokeWidth: 2 }),
-      state.trend
-        ? Plot.line(t, { x: 'date', y: 'estimate', stroke: 'group', z: (r) => `${r.group}|${r.seg}`, strokeWidth: 2.6, curve: 'natural' })
+      // Trend-only view: loess line with its 95% confidence ribbon
+      !points
+        ? Plot.areaY(bandRows, {
+            x: 'date', y1: 'lower', y2: 'upper', fill: 'group', fillOpacity: 0.16,
+            z: (r: TrendPoint) => `${r.group}|${r.seg}`, curve: 'natural'
+          })
         : null,
-      Plot.dot(pos, {
+      points ? Plot.ruleX(pos, { x: 'xd', y1: 'lower', y2: 'upper', stroke: 'group', strokeOpacity: 0.28, strokeWidth: 2 }) : null,
+      showTrend
+        ? Plot.line(t, { x: 'date', y: 'estimate', stroke: 'group', z: (r) => `${r.group}|${r.seg}`, strokeWidth: points ? 2.6 : 3, curve: 'natural' })
+        : null,
+      !points
+        ? Plot.tip(t, Plot.pointer({
+            x: 'date', y: 'estimate', stroke: 'group', fontSize: 12,
+            channels: {
+              Group: 'group',
+              Year: { value: (r: TrendPoint) => r.date.getUTCFullYear(), label: 'Year' },
+              Trend: { value: (r: TrendPoint) => (pctMode ? pctFmt(r.estimate) : fmt(r.estimate)), label: 'Trend' },
+              '95% band': {
+                value: (r: TrendPoint) => r.lower == null || r.upper == null ? 'not estimable (too few surveys)'
+                  : pctMode ? `${pctFmt(r.lower)} to ${pctFmt(r.upper)}` : `${fmt(r.lower)} – ${fmt(r.upper)}`,
+                label: '95% band'
+              }
+            },
+            format: { x: false, y: false, stroke: false, Group: true, Year: true, Trend: true, '95% band': true }
+          }))
+        : null,
+      !points ? null : Plot.dot(pos, {
         x: 'xd', y: 'estimate', r: width < 640 ? 4.5 : 5.5,
         fill: (r: Estimate) => (openDot(r) ? 'white' : iv.colours[r.group]),
         stroke: (r: Estimate) => (openDot(r) ? iv.colours[r.group] : 'white'),
@@ -395,6 +437,7 @@ async function refresh(structural: boolean): Promise<void> {
   const dv = currentDv()
   const iv = currentIv()
   paintMode()
+  paintToggles()
   await buildSides()
   if (token !== renderToken) return
   const by = `By ${iv.label.replace(/^./, (c) => c.toLowerCase())} · ${state.from}–${state.to}`
@@ -403,19 +446,27 @@ async function refresh(structural: boolean): Promise<void> {
     : `% ${dv.sides[state.side].toLowerCase()}`
   els.title.textContent = dv.label
   els.subtitle.textContent = `${what} · ${by}`
-  const trendNote = state.trend ? 'Lines are loess trends, broken where no survey asked the question for more than ten years. ' : ''
+  const trendNote = !state.points
+    ? 'Lines are loess trends through the survey estimates, broken where no survey asked the question for more than ten years; shaded bands are their 95% confidence intervals (none where too few surveys to estimate one). '
+    : state.trend ? 'Lines are loess trends, broken where no survey asked the question for more than ten years. ' : ''
+  const pts = state.points
+  const unit = pts ? 'Each dot is one survey: ' : 'The trends are fitted to one estimate per survey: '
+  const midNote = pts && state.side !== 'mid' && (midFormat === 'minority' || midFormat === 'majority')
+    ? (midFormat === 'minority'
+      ? `<b>Open dots</b> mark surveys that also offered a middle option (“${dv.sides.mid.toLowerCase()}”), which lowers both sides’ shares. `
+      : `<b>Open dots</b> mark surveys that offered no middle option (“${dv.sides.mid.toLowerCase()}”), which raises both sides’ shares. `)
+    : !pts && state.side !== 'mid' && (midFormat === 'minority' || midFormat === 'majority')
+      ? `Surveys with and without a middle option (“${dv.sides.mid.toLowerCase()}”) are mixed in the trends; show the survey points to see which is which. `
+      : ''
+  const hover = pts ? 'Hover a dot for details. ' : 'Hover a line for its value and band. '
   els.note.innerHTML = state.mode === 'mean'
-    ? `Each dot is one survey: the group's estimated marginal mean on a 0–1 scale, from a weighted regression ` +
-      `controlling for ${listJoin(iv.controls)}. Bars are 95% confidence intervals. ` + trendNote +
-      `Hover a dot for details. Data exported ${meta.exported}.`
-    : `Each dot is one survey: the weighted percentage of the group giving that answer (not adjusted for other ` +
+    ? unit + `the group's estimated marginal mean on a 0–1 scale, from a weighted regression ` +
+      `controlling for ${listJoin(iv.controls)}. ` + (pts ? 'Bars are 95% confidence intervals. ' : '') + trendNote +
+      hover + `Data exported ${meta.exported}.`
+    : unit + `the weighted percentage of the group giving that answer (not adjusted for other ` +
       `characteristics; “don’t know” and refusals excluded). Agree/disagree scales are collapsed to their two sides. ` +
-      (state.side !== 'mid' && (midFormat === 'minority' || midFormat === 'majority')
-        ? (midFormat === 'minority'
-          ? `<b>Open dots</b> mark surveys that also offered a middle option (“${dv.sides.mid.toLowerCase()}”), which lowers both sides’ shares. `
-          : `<b>Open dots</b> mark surveys that offered no middle option (“${dv.sides.mid.toLowerCase()}”), which raises both sides’ shares. `)
-        : '') +
-      `Bars are 95% confidence intervals. ` + trendNote + `Hover a dot for the full breakdown. Data exported ${meta.exported}.`
+      midNote + (pts ? 'Bars are 95% confidence intervals. ' : '') + trendNote +
+      (pts ? 'Hover a dot for the full breakdown. ' : hover) + `Data exported ${meta.exported}.`
 
   const [data, trends] = await Promise.all(state.mode === 'mean'
     ? [queryEstimates(state.dv, state.iv, state.from, state.to), queryTrends(state.dv, state.iv, state.from, state.to)]
@@ -461,6 +512,7 @@ function stateFromHash(): State {
     dv, iv: ivId, from, to,
     hidden: h.hidden ? new Set([...h.hidden].filter((g) => iv.groups.includes(g))) : defaultHidden(iv),
     trend: h.trend ?? true,
+    points: h.points ?? true,
     mode: h.mode ?? 'mean',
     side: h.side ?? 'high'
   }
@@ -473,6 +525,7 @@ window.addEventListener('hashchange', () => {
   els.dv.value = state.dv
   els.iv.value = state.iv
   els.trend.checked = state.trend
+  els.points.checked = state.points
   els.from.value = String(state.from)
   els.to.value = String(state.to)
   paintRange()

@@ -28,7 +28,11 @@ export interface TrendPoint {
   seg: number
   date: Date
   estimate: number
+  lower: number | null   // 95% confidence band (null where loess gives none)
+  upper: number | null
 }
+
+const band = (x: unknown) => (x == null || !Number.isFinite(Number(x)) ? null : Number(x))
 
 let conn: duckdb.AsyncDuckDBConnection | null = null
 
@@ -98,7 +102,7 @@ export async function queryEstimates(dv: string, iv: string, from: number, to: n
 
 export async function queryTrends(dv: string, iv: string, from: number, to: number): Promise<TrendPoint[]> {
   const r = await rows(
-    `SELECT "group", seg, year, estimate
+    `SELECT "group", seg, year, estimate, lower, upper
        FROM trends
       WHERE dv = ? AND iv = ? AND year >= ? AND year < ?
       ORDER BY "group", seg, year`,
@@ -108,7 +112,9 @@ export async function queryTrends(dv: string, iv: string, from: number, to: numb
     group: d.group as string,
     seg: Number(d.seg),
     date: yearToDate(Number(d.year)),
-    estimate: Number(d.estimate)
+    estimate: Number(d.estimate),
+    lower: band(d.lower),
+    upper: band(d.upper)
   }))
 }
 
@@ -142,7 +148,7 @@ export async function queryPct(dv: string, iv: string, side: string, from: numbe
 
 export async function queryPctTrends(dv: string, iv: string, side: string, from: number, to: number): Promise<TrendPoint[]> {
   const r = await rows(
-    `SELECT "group", seg, year, pct
+    `SELECT "group", seg, year, pct, lower, upper
        FROM pct_trends
       WHERE dv = ? AND iv = ? AND side = ? AND year >= ? AND year < ?
       ORDER BY "group", seg, year`,
@@ -152,7 +158,9 @@ export async function queryPctTrends(dv: string, iv: string, side: string, from:
     group: d.group as string,
     seg: Number(d.seg),
     date: yearToDate(Number(d.year)),
-    estimate: Number(d.pct)
+    estimate: Number(d.pct),
+    lower: band(d.lower),
+    upper: band(d.upper)
   }))
 }
 

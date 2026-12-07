@@ -122,6 +122,8 @@ h1 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; }
 .chip[aria-pressed="false"] .swatch { background: transparent; }
 .chip:hover { border-color: var(--ink-3); }
 
+.toggles { display: flex; flex-direction: column; gap: 4px; }
+.toggle:has(input:disabled) { color: var(--ink-3); cursor: default; }
 .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
 .toggle input { accent-color: var(--ink); }
 
@@ -235,4 +237,5 @@ h1 { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; }
   .rangebar { flex-wrap: wrap; gap: 8px 10px; padding: 8px 14px 12px; }
   .range { order: 5; flex-basis: 100%; }
   .count { margin-left: auto; width: auto; }
+  .toggles { flex-direction: row; gap: 14px; }
 }
