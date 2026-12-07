@@ -484,6 +484,8 @@ function draw(data: Estimate[], trends: TrendPoint[]): void {
 // ── Gap view ─────────────────────────────────────────────────────────────────
 
 const GAP_COLOUR = '#6741d9'
+// Statistically significant at the 5% level: the 95% CI excludes zero
+const sig = (r: GapRow) => r.lower > 0 || r.upper < 0
 
 function drawGap(data: GapRow[], trends: TrendPoint[]): void {
   const dv = currentDv()
@@ -564,15 +566,20 @@ function drawGap(data: GapRow[], trends: TrendPoint[]): void {
           }))
         : null,
       !points ? null : Plot.dot(data, {
-        x: 'date', y: 'estimate', r: narrow ? 4.5 : 5.5, fill: GAP_COLOUR, stroke: 'white', strokeWidth: 1,
+        x: 'date', y: 'estimate', r: narrow ? 4.5 : 5.5,
+        // Hollow: the 95% CI includes zero (gap not statistically significant)
+        fill: (r: GapRow) => (sig(r) ? GAP_COLOUR : 'white'),
+        stroke: (r: GapRow) => (sig(r) ? 'white' : GAP_COLOUR),
+        strokeWidth: (r: GapRow) => (sig(r) ? 1 : 2),
         channels: {
           Survey: 'source',
           Fielded: { value: (r: GapRow) => fmtDate(r.date), label: 'Fielded' },
           _a: { value: (r: GapRow) => valFmt(r.a), label: `${A} (${what.toLowerCase()})` },
           _b: { value: (r: GapRow) => valFmt(r.b), label: `${B} (${what.toLowerCase()})` },
-          Gap: { value: (r: GapRow) => `${gapFmt(r.estimate)}  (95% CI ${gapFmt(r.lower)} to ${gapFmt(r.upper)})`, label: 'Gap' }
+          Gap: { value: (r: GapRow) => `${gapFmt(r.estimate)}  (95% CI ${gapFmt(r.lower)} to ${gapFmt(r.upper)})`, label: 'Gap' },
+          _s: { value: (r: GapRow) => (sig(r) ? 'Yes (p < .05)' : 'No (95% CI includes zero)'), label: 'Significant' }
         },
-        tip: { format: { x: false, y: false, Survey: true, Fielded: true, _a: true, _b: true, Gap: true }, fontSize: 12 }
+        tip: { format: { x: false, y: false, fill: false, stroke: false, strokeWidth: false, Survey: true, Fielded: true, _a: true, _b: true, Gap: true, _s: true }, fontSize: 12 }
       })
     ]
   })
@@ -591,7 +598,7 @@ function gapNote(): string {
     : state.side === 'net'
       ? `${A}’s net score (% ${dv.sides.high.toLowerCase()} minus % ${dv.sides.low.toLowerCase()}) minus ${B}’s, in percentage points`
       : `the percentage of ${A} answering “${dv.sides[state.side].toLowerCase()}” minus the percentage of ${B}, in percentage points`
-  const ci = pts ? 'Bars are 95% confidence intervals for the gap, treating the two groups’ estimates as independent. ' : ''
+  const ci = pts ? 'Bars are 95% confidence intervals for the gap, treating the two groups’ estimates as independent; <b>hollow dots</b> mark gaps that are not statistically significant (the interval includes zero). ' : ''
   const trend = !pts
     ? 'The line is a loess trend, broken where no survey asked the question for more than ten years; the shaded band is its 95% confidence interval. '
     : state.trend ? 'The line is a loess trend, broken where no survey asked the question for more than ten years. ' : ''
