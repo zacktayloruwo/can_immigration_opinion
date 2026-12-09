@@ -1,24 +1,12 @@
 {
-  "exported": "2026-12-07",
+  "exported": "2026-12-09",
   "dvs": [
     {
       "id": "imm_econ_impact",
       "label": "Immigration has a positive economic impact",
       "theme": "Economic",
-      "breaks": [
-        0,
-        0.25,
-        0.5,
-        0.75,
-        1
-      ],
-      "levels": [
-        "Strongly disagree",
-        "Somewhat disagree",
-        "Neutral",
-        "Somewhat agree",
-        "Strongly agree"
-      ],
+      "breaks": [0, 0.25, 0.5, 0.75, 1],
+      "levels": ["Strongly disagree", "Somewhat disagree", "Neutral", "Somewhat agree", "Strongly agree"],
       "sides": {
         "high": "Agree",
         "mid": "Neutral",
@@ -33,20 +21,8 @@
       "id": "imm_take_jobs",
       "label": "Immigrants take jobs away from Canadians",
       "theme": "Economic",
-      "breaks": [
-        0,
-        0.25,
-        0.5,
-        0.75,
-        1
-      ],
-      "levels": [
-        "Strongly disagree",
-        "Somewhat disagree",
-        "Neutral",
-        "Somewhat agree",
-        "Strongly agree"
-      ],
+      "breaks": [0, 0.25, 0.5, 0.75, 1],
+      "levels": ["Strongly disagree", "Somewhat disagree", "Neutral", "Somewhat agree", "Strongly agree"],
       "sides": {
         "high": "Agree",
         "mid": "Neutral",
@@ -61,18 +37,8 @@
       "id": "imm_adopt_values",
       "label": "Immigrants should adopt Canadian values",
       "theme": "Integration",
-      "breaks": [
-        0,
-        0.333333333333333,
-        0.666666666666667,
-        1
-      ],
-      "levels": [
-        "Strongly disagree",
-        "Disagree",
-        "Agree",
-        "Strongly agree"
-      ],
+      "breaks": [0, 0.333333333333333, 0.666666666666667, 1],
+      "levels": ["Strongly disagree", "Disagree", "Agree", "Strongly agree"],
       "sides": {
         "high": "Agree",
         "mid": "Neutral",
@@ -87,16 +53,8 @@
       "id": "imm_more_less",
       "label": "Desired immigration level",
       "theme": "Levels",
-      "breaks": [
-        0,
-        0.5,
-        1
-      ],
-      "levels": [
-        "Decrease",
-        "Same",
-        "Increase"
-      ],
+      "breaks": [0, 0.5, 1],
+      "levels": ["Decrease", "Same", "Increase"],
       "sides": {
         "high": "Increase",
         "mid": "Same",
@@ -111,18 +69,8 @@
       "id": "imm_too_much",
       "label": "There is too much immigration to Canada",
       "theme": "Levels",
-      "breaks": [
-        0,
-        0.333333333333333,
-        0.666666666666667,
-        1
-      ],
-      "levels": [
-        "Strongly disagree",
-        "Somewhat disagree",
-        "Somewhat agree",
-        "Strongly agree"
-      ],
+      "breaks": [0, 0.333333333333333, 0.666666666666667, 1],
+      "levels": ["Strongly disagree", "Somewhat disagree", "Somewhat agree", "Strongly agree"],
       "sides": {
         "high": "Agree",
         "mid": "Neutral",
@@ -137,18 +85,8 @@
       "id": "imm_too_many_minorities",
       "label": "There are too many visible minority immigrants",
       "theme": "Race",
-      "breaks": [
-        0,
-        0.333333333333333,
-        0.666666666666667,
-        1
-      ],
-      "levels": [
-        "Strongly disagree",
-        "Somewhat disagree",
-        "Somewhat agree",
-        "Strongly agree"
-      ],
+      "breaks": [0, 0.333333333333333, 0.666666666666667, 1],
+      "levels": ["Strongly disagree", "Somewhat disagree", "Somewhat agree", "Strongly agree"],
       "sides": {
         "high": "Agree",
         "mid": "Neutral",
@@ -163,18 +101,8 @@
       "id": "imm_whites_only",
       "label": "Canada should favour European/white immigrants",
       "theme": "Race",
-      "breaks": [
-        0,
-        0.333333333333333,
-        0.666666666666667,
-        1
-      ],
-      "levels": [
-        "Strongly disagree",
-        "Somewhat disagree",
-        "Somewhat agree",
-        "Strongly agree"
-      ],
+      "breaks": [0, 0.333333333333333, 0.666666666666667, 1],
+      "levels": ["Strongly disagree", "Somewhat disagree", "Somewhat agree", "Strongly agree"],
       "sides": {
         "high": "Agree",
         "mid": "Neutral",
@@ -189,14 +117,8 @@
       "id": "imm_approve_handling",
       "label": "Approve of government's immigration handling",
       "theme": "System",
-      "breaks": [
-        0,
-        1
-      ],
-      "levels": [
-        "Disapprove",
-        "Approve"
-      ],
+      "breaks": [0, 1],
+      "levels": ["Disapprove", "Approve"],
       "sides": {
         "high": "Approve",
         "mid": "Neutral",
@@ -211,20 +133,8 @@
       "id": "imm_minorities_do_more",
       "label": "How much should be done for racial minorities",
       "theme": "Race",
-      "breaks": [
-        0,
-        0.25,
-        0.5,
-        0.75,
-        1
-      ],
-      "levels": [
-        "Much less",
-        "Somewhat less",
-        "About the same",
-        "Somewhat more",
-        "Much more"
-      ],
+      "breaks": [0, 0.25, 0.5, 0.75, 1],
+      "levels": ["Much less", "Somewhat less", "About the same", "Somewhat more", "Much more"],
       "sides": {
         "high": "More",
         "mid": "About the same",
@@ -239,18 +149,8 @@
       "id": "imm_nonwhites_harder",
       "label": "It is harder for non-whites to succeed in Canada",
       "theme": "Race",
-      "breaks": [
-        0,
-        0.333333333333333,
-        0.666666666666667,
-        1
-      ],
-      "levels": [
-        "Strongly disagree",
-        "Somewhat disagree",
-        "Somewhat agree",
-        "Strongly agree"
-      ],
+      "breaks": [0, 0.333333333333333, 0.666666666666667, 1],
+      "levels": ["Strongly disagree", "Somewhat disagree", "Somewhat agree", "Strongly agree"],
       "sides": {
         "high": "Agree",
         "mid": "Neutral",
@@ -280,13 +180,7 @@
     {
       "id": "vote",
       "label": "Party",
-      "groups": [
-        "Liberal",
-        "PC / Conservative",
-        "NDP",
-        "Bloc Québécois",
-        "Reform / Alliance"
-      ],
+      "groups": ["Liberal", "PC / Conservative", "NDP", "Bloc Québécois", "Reform / Alliance"],
       "colours": {
         "Liberal": "#C0392B",
         "PC / Conservative": "#2471A3",
@@ -294,159 +188,71 @@
         "Bloc Québécois": "#16A085",
         "Reform / Alliance": "#D81B60"
       },
-      "default": [
-        "Liberal",
-        "PC / Conservative",
-        "NDP",
-        "Reform / Alliance"
-      ],
-      "controls": [
-        "age group",
-        "region",
-        "gender",
-        "education"
-      ],
-      "gap_default": [
-        "PC / Conservative",
-        "Liberal"
-      ]
+      "default": ["Liberal", "PC / Conservative", "NDP", "Reform / Alliance"],
+      "controls": ["age group", "region", "gender", "education"],
+      "gap_default": ["PC / Conservative", "Liberal"]
     },
     {
       "id": "degree",
       "label": "Education",
-      "groups": [
-        "No university degree",
-        "University degree"
-      ],
+      "groups": ["No university degree", "University degree"],
       "colours": {
         "No university degree": "#E67E22",
         "University degree": "#2980B9"
       },
-      "default": [
-        "No university degree",
-        "University degree"
-      ],
-      "controls": [
-        "age group",
-        "region",
-        "gender",
-        "party vote"
-      ],
-      "gap_default": [
-        "University degree",
-        "No university degree"
-      ]
+      "default": ["No university degree", "University degree"],
+      "controls": ["age group", "region", "gender", "party vote"],
+      "gap_default": ["University degree", "No university degree"]
     },
     {
       "id": "birthplace",
       "label": "Birthplace",
-      "groups": [
-        "Immigrant",
-        "Canadian-born"
-      ],
+      "groups": ["Immigrant", "Canadian-born"],
       "colours": {
         "Immigrant": "#8E44AD",
         "Canadian-born": "#16A085"
       },
-      "default": [
-        "Immigrant",
-        "Canadian-born"
-      ],
-      "controls": [
-        "age group",
-        "region",
-        "gender",
-        "education",
-        "party vote"
-      ],
-      "gap_default": [
-        "Immigrant",
-        "Canadian-born"
-      ]
+      "default": ["Immigrant", "Canadian-born"],
+      "controls": ["age group", "region", "gender", "education", "party vote"],
+      "gap_default": ["Immigrant", "Canadian-born"]
     },
     {
       "id": "region3",
       "label": "Region (QC / AB+SK / Rest)",
-      "groups": [
-        "Quebec",
-        "Alberta/Saskatchewan",
-        "Rest of Canada"
-      ],
+      "groups": ["Quebec", "Alberta/Saskatchewan", "Rest of Canada"],
       "colours": {
         "Quebec": "#8E44AD",
         "Alberta/Saskatchewan": "#D35400",
         "Rest of Canada": "#7F8C8D"
       },
-      "default": [
-        "Quebec",
-        "Alberta/Saskatchewan",
-        "Rest of Canada"
-      ],
-      "controls": [
-        "age group",
-        "gender",
-        "education",
-        "party vote"
-      ],
-      "gap_default": [
-        "Quebec",
-        "Rest of Canada"
-      ]
+      "default": ["Quebec", "Alberta/Saskatchewan", "Rest of Canada"],
+      "controls": ["age group", "gender", "education", "party vote"],
+      "gap_default": ["Quebec", "Rest of Canada"]
     },
     {
       "id": "age_cats",
       "label": "Age group",
-      "groups": [
-        "18–29",
-        "30–49",
-        "50+"
-      ],
+      "groups": ["18–29", "30–49", "50+"],
       "colours": {
         "18–29": "#C0392B",
         "30–49": "#E67E22",
         "50+": "#2980B9"
       },
-      "default": [
-        "18–29",
-        "30–49",
-        "50+"
-      ],
-      "controls": [
-        "region",
-        "gender",
-        "education",
-        "party vote"
-      ],
-      "gap_default": [
-        "18–29",
-        "50+"
-      ]
+      "default": ["18–29", "30–49", "50+"],
+      "controls": ["region", "gender", "education", "party vote"],
+      "gap_default": ["18–29", "50+"]
     },
     {
       "id": "gender",
       "label": "Gender",
-      "groups": [
-        "Man",
-        "Woman"
-      ],
+      "groups": ["Man", "Woman"],
       "colours": {
         "Man": "#2980B9",
         "Woman": "#C0392B"
       },
-      "default": [
-        "Man",
-        "Woman"
-      ],
-      "controls": [
-        "age group",
-        "region",
-        "education",
-        "party vote"
-      ],
-      "gap_default": [
-        "Woman",
-        "Man"
-      ]
+      "default": ["Man", "Woman"],
+      "controls": ["age group", "region", "education", "party vote"],
+      "gap_default": ["Woman", "Man"]
     }
   ],
   "government": [
@@ -582,7 +388,7 @@
     },
     {
       "start": "2025-04-28",
-      "end": "2026-12-07",
+      "end": "2026-12-09",
       "party": "Liberal"
     }
   ],
@@ -664,9 +470,6 @@
       "trough": "2020-04"
     }
   ],
-  "year_range": [
-    1957,
-    2026
-  ],
+  "year_range": [1957, 2026],
   "n_surveys": 97
 }
