@@ -34,6 +34,7 @@ const els = {
   iv: $<HTMLSelectElement>('iv'),
   title: $('title'),
   subtitle: $('subtitle'),
+  takeaway: $('takeaway'),
   legend: $('legend'),
   trend: $<HTMLInputElement>('trend'),
   points: $<HTMLInputElement>('points'),
@@ -228,11 +229,10 @@ function buildPair(): void {
   if (state.view === 'gap' && state.side === 'all') state.side = 'high'
   for (const b of els.view.querySelectorAll<HTMLButtonElement>('button')) {
     if (b.dataset.v === 'stack') b.hidden = state.mode !== 'pct'
-    if (b.dataset.v === 'gap') {
-      b.disabled = !canGap
-      b.title = canGap ? 'The difference between two groups, survey by survey' : 'Pick a grouping under “Compare by” to compare two groups'
-    }
+    if (b.dataset.v === 'gap') b.hidden = !canGap
   }
+  // with a single option left (one group, Mean mode) the switch says nothing
+  els.view.hidden = [...els.view.querySelectorAll<HTMLButtonElement>('button')].filter((b) => !b.hidden).length < 2
   const gap = state.view === 'gap'
   for (const b of els.view.querySelectorAll<HTMLButtonElement>('button')) {
     b.setAttribute('aria-pressed', String(b.dataset.v === state.view))
@@ -606,6 +606,15 @@ function drawStripe(width: number): void {
         fill: (d) => meta.gov_colours[d.party], inset: 0.5,
         title: (d) => `${d.party} government, ${fmtDate(d.start)} – ${fmtDate(d.end)}`
       }),
+      // name each party on its longest stretch in view, where it fits
+      // a backing in the party's colour hides the dividers between governments
+      Plot.rectY(stripeLabels(spans, x0, x1, width), {
+        x1: 'x1', x2: 'x2', y1: 0, y2: 1, insetTop: 0.5, insetBottom: 0.5,
+        fill: (d: { party: string }) => meta.gov_colours[d.party], pointerEvents: 'none'
+      }),
+      Plot.text(stripeLabels(spans, x0, x1, width), {
+        x: 'mid', y: 0.5, text: 'party', fill: 'white', fontSize: 10.5, fontWeight: 600, pointerEvents: 'none'
+      }),
       Plot.text([width < 640 ? 'In power' : 'Party in power'], { frameAnchor: 'left', dx: -10, textAnchor: 'end', fontSize: width < 640 ? 11 : 12, fill: '#52606d' })
     ]
   })
@@ -634,6 +643,36 @@ function drawStripe(width: number): void {
   els.stripe.replaceChildren(p, r)
 }
 
+function stripeLabels(spans: { start: Date; end: Date; party: string }[], x0: Date, x1: Date, width: number) {
+  const pxPerMs = Math.max(1, width - MARGIN_LEFT - MARGIN_RIGHT) / (x1.getTime() - x0.getTime())
+  // back-to-back governments of the same party count as one stretch
+  const runs: { start: Date; end: Date; party: string }[] = []
+  for (const s of [...spans].sort((a, b) => a.start.getTime() - b.start.getTime())) {
+    const last = runs[runs.length - 1]
+    if (last && last.party === s.party && s.start.getTime() - last.end.getTime() < 864e5 * 2) last.end = s.end
+    else runs.push({ ...s })
+  }
+  const best = new Map<string, { start: Date; end: Date; party: string }>()
+  for (const s of runs) {
+    const b = best.get(s.party)
+    if (!b || s.end.getTime() - s.start.getTime() > b.end.getTime() - b.start.getTime()) best.set(s.party, s)
+  }
+  return [...best.values()]
+    .filter((s) => (s.end.getTime() - s.start.getTime()) * pxPerMs > s.party.length * 6.5 + 10)
+    .map((s) => {
+      const mid = (s.start.getTime() + s.end.getTime()) / 2
+      const half = (s.party.length * 6.5) / 2 / pxPerMs + 5 / pxPerMs   // text half-width plus padding
+      return { party: s.party, mid: new Date(mid), x1: new Date(mid - half), x2: new Date(mid + half) }
+    })
+}
+
+// The latest survey in view, in one line
+function latestLine(rows: { file_id: string; date: Date; source: string }[]): { fid: string; head: string } | null {
+  if (!rows.length) return null
+  const last = rows.reduce((a, b) => (b.date > a.date ? b : a))
+  return { fid: last.file_id, head: `Latest survey (${last.source}, ${fmtDate(last.date)}):` }
+}
+
 function draw(data: Estimate[], trends: TrendPoint[]): void {
   const dv = currentDv()
   const iv = currentIv()
@@ -641,6 +680,7 @@ function draw(data: Estimate[], trends: TrendPoint[]): void {
   const d = data.filter((r) => shown.includes(r.group))
   const t = trends.filter((r) => shown.includes(r.group))
 
+  els.takeaway.hidden = false
   const width = Math.max(280, els.chart.clientWidth)
   MARGIN_LEFT = marginLeft(width)
   const height = Math.max(300, els.chart.clientHeight)
@@ -648,8 +688,20 @@ function draw(data: Estimate[], trends: TrendPoint[]): void {
   drawStripe(width)
 
   if (d.length === 0) {
+    els.takeaway.textContent = ''
     els.chart.innerHTML = `<div class="status">No surveys asked this question between ${state.from} and ${state.to}. Widen the year range below.</div>`
     return
+  }
+
+  {
+    const pctM = state.mode === 'pct', isNet = pctM && state.side === 'net'
+    const val = (x: number) => !pctM ? x.toFixed(2) : isNet ? `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(0)} pts` : `${x.toFixed(0)}%`
+    const L = latestLine(d)
+    if (L) {
+      const rows = d.filter((r) => r.file_id === L.fid).sort((a, b) => b.estimate - a.estimate)
+      const what = !pctM ? ' (0–1 scale)' : isNet ? ' (net)' : ` (% ${dv.sides[state.side as 'high' | 'mid' | 'low'].toLowerCase()})`
+      els.takeaway.innerHTML = `<b>${L.head}</b> ` + rows.map((r) => `${shown.length > 1 ? `${r.group} ` : ''}${val(r.estimate)}`).join(' · ') + what
+    } else els.takeaway.textContent = ''
   }
 
   // Offset groups a few pixels apart so same-survey estimates don't overlap
@@ -783,12 +835,14 @@ function drawGap(data: GapRow[], trends: TrendPoint[]): void {
   const dv = currentDv()
   const A = state.ga
   const B = state.gb
+  els.takeaway.hidden = false
   const width = Math.max(280, els.chart.clientWidth)
   MARGIN_LEFT = marginLeft(width)
   const height = Math.max(300, els.chart.clientHeight)
   drawStripe(width)
 
   if (data.length === 0) {
+    els.takeaway.textContent = ''
     els.chart.innerHTML = `<div class="status">No survey between ${state.from} and ${state.to} has estimates for both ${A} and ${B} on this question. Widen the year range or pick other groups.</div>`
     return
   }
@@ -798,6 +852,15 @@ function drawGap(data: GapRow[], trends: TrendPoint[]): void {
   const points = state.points
   const showTrend = state.trend || !points
   const bandRows = trends.filter((r) => r.lower != null && r.upper != null)
+
+  {
+    const L = latestLine(data)
+    const r = data.find((x) => x.file_id === L?.fid)
+    const g = (x: number) => pctMode ? `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(0)} pts` : `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(2)}`
+    els.takeaway.innerHTML = L && r
+      ? `<b>${L.head}</b> ${A} minus ${B} = ${g(r.estimate)} (95% CI ${g(r.lower)} to ${g(r.upper)}), ${sig(r) ? 'statistically significant' : 'not statistically significant'}`
+      : ''
+  }
 
   // Symmetric y axis around zero, so "A higher" and "B higher" get equal room
   const vals = [
@@ -919,6 +982,8 @@ async function drawDistribution(token: number): Promise<void> {
   const groups = iv.groups.filter((g) => !state.hidden.has(g))
   const width = Math.max(280, els.chart.clientWidth)
   const height = Math.max(300, els.chart.clientHeight)
+  els.takeaway.textContent = ''
+  els.takeaway.hidden = true      // no single latest value in the panel views
   els.stripe.replaceChildren()   // the party-in-power stripe doesn't line up with panels
   els.stripe.hidden = true
   const empty = `<div class="status">No surveys asked this question between ${state.from} and ${state.to}. Widen the year range below.</div>`

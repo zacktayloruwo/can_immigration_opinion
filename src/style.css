@@ -114,6 +114,9 @@ main {
 
 #title { font-size: 22px; line-height: 1.25; margin: 0; font-weight: 700; }
 .subtitle { margin: 2px 0 0; color: var(--ink-2); font-size: 14px; min-height: 1.3em; }
+/* one factual line about the latest survey in view; space kept so nothing shifts */
+.takeaway { margin: 4px 0 0; color: var(--ink); font-size: 14px; min-height: 1.3em; }
+.takeaway b { font-weight: 600; }
 
 .chart-tools { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .chart-tools .toggles { margin-left: auto; }
@@ -345,6 +348,21 @@ main {
   .range { order: 5; flex-basis: 100%; }
   .count { margin-left: auto; }
   .toggles { flex-direction: row; gap: 14px; }
+  /* top bar: Mean | % shares the title's row, so the plot starts higher */
+  .controls { display: contents; }
+  .brand { flex: 1 1 0; }
+  #mode { align-self: center; }
+  .field { flex-basis: 100%; }
+  /* answer buttons wrap instead of clipping */
+  .title-row #side { flex: 0 1 auto; max-width: 100%; }
+  .seg-sep { display: none; }
+  /* gap pickers: first group full width, then "minus", second group, swap */
+  .pair { width: 100%; }
+  .pair select { max-width: none; min-width: 0; }
+  #ga { flex: 1 1 100%; }
+  /* the latest-survey line usually takes two lines here: keep room for both */
+  .takeaway { min-height: 2.6em; }
+  #gb { flex: 1 1 0; }
 }
 
 /* Percent mode: Breakdown view */
@@ -361,3 +379,4 @@ main {
 .title-block { min-width: 0; }
 .title-row #side { margin-top: 0; }
 .seg-sep { width: 1px; align-self: stretch; margin: 3px 4px; background: var(--ink-3); }
+.takeaway[hidden] { display: none; }

@@ -108,9 +108,14 @@ export function drawBreakdown(a: BreakdownArgs): SVGElement | HTMLElement {
   const narrow = a.width < 640
   const groups = a.groups.filter((g) => a.rows.some((r) => r.group === g))
   const pn = a.partLabels ?? partNames(a.names, a.strong)
-  // each survey drawn ~6 months wide (narrower on small screens)
-  const half = 1000 * 60 * 60 * 24 * (narrow ? 60 : 90)
-  const years = Array.from({ length: a.to - a.from + 2 }, (_, i) => a.from + i)
+  // each survey drawn ~6 months wide, but never thinner than 4 px (so long
+  // year ranges on phones don't shrink columns to hairlines)
+  const x0 = Date.UTC(a.from, 0, 1), x1 = Date.UTC(a.to + 1, 0, 1)
+  const msPerPx = (x1 - x0) / Math.max(1, a.width - (narrow ? 48 : 58) - 12)
+  const half = Math.max(1000 * 60 * 60 * 24 * 90, 2 * msPerPx)
+  // year lines: every year, or every five where years are under 6 px apart
+  const yearPx = (365.25 * 864e5) / msPerPx
+  const years = Array.from({ length: a.to - a.from + 2 }, (_, i) => a.from + i).filter((y) => yearPx >= 6 || y % 5 === 0)
   // bottom to top: low side (strongly, somewhat), middle, high side (somewhat, strongly)
   const stack = a.rows.filter((r) => groups.includes(r.group)).flatMap((r) => {
     const parts: [Part, number][] = [
