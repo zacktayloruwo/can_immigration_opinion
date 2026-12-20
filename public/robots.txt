@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://zacktayloruwo.github.io/can_immigration_opinion/sitemap.xml

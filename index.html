@@ -3,20 +3,45 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Group differences in Canadian public opinion on immigration, 1957 to today: survey-by-survey estimates with 95% confidence intervals." />
-    <title>Canadian Opinion on Immigration</title>
+    <meta name="description" content="How Canadians have answered survey questions about immigration from 1957 to today: 110 surveys, compared by party, education, birthplace, region, age and gender." />
+    <title>Canadian Opinion on Immigration, 1957–2026</title>
+    <link rel="canonical" href="https://zacktayloruwo.github.io/can_immigration_opinion/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://zacktayloruwo.github.io/can_immigration_opinion/" />
+    <meta property="og:title" content="Canadian Opinion on Immigration, 1957–2026" />
+    <meta property="og:description" content="How Canadians have answered survey questions about immigration from 1957 to today: 110 surveys, compared by party, education, birthplace, region, age and gender." />
+    <meta property="og:image" content="https://zacktayloruwo.github.io/can_immigration_opinion/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Chart of the gap between Conservative and Liberal voters on desired immigration levels, 1957–2026" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#1f2933" />
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Dataset",
+      "name": "Canadian Opinion on Immigration, 1957–2026",
+      "description": "How Canadians have answered survey questions about immigration from 1957 to today: 110 surveys, compared by party, education, birthplace, region, age and gender. Survey-by-survey group estimates with 95% confidence intervals and loess trends.",
+      "url": "https://zacktayloruwo.github.io/can_immigration_opinion/",
+      "temporalCoverage": "1957/2026",
+      "spatialCoverage": { "@type": "Place", "name": "Canada" },
+      "keywords": ["immigration", "public opinion", "Canada", "surveys", "partisanship"],
+      "isAccessibleForFree": true
+    }
+    </script>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231f2933'/><g stroke='%23fff' stroke-width='2.5' stroke-linecap='round'><path d='M9 8v16M16 12v12M23 6v14'/></g><g fill='%23e8590c'><circle cx='9' cy='16' r='3.2'/><circle cx='16' cy='18' r='3.2'/><circle cx='23' cy='13' r='3.2'/></g></svg>" />
   </head>
   <body>
+    <a class="skip" href="#chart">Skip to chart</a>
     <header class="topbar">
       <div class="brand">
-        <span class="brand-title">Canadian Opinion on Immigration</span>
-        <span class="brand-sub" id="brand-sub"></span>
+        <h1 class="brand-title">Canadian Opinion on Immigration</h1>
+        <span class="brand-sub"><span id="brand-sub">1957–2026 · 110 surveys</span> · <button type="button" id="about-open" class="linkish">Sources &amp; methods</button></span>
       </div>
       <div class="controls">
         <div class="seg" id="mode" role="group" aria-label="Measure">
-          <button type="button" data-v="mean" title="Average position on a 0–1 scale, adjusted for other characteristics" aria-label="Average (mean) position">Mean</button>
-          <button type="button" data-v="pct" title="Weighted percentage of each group giving each answer" aria-label="Percentage giving each answer">%</button>
+          <button type="button" data-v="mean" aria-pressed="true" title="Average position on a 0–1 scale, adjusted for other characteristics">Mean</button>
+          <button type="button" data-v="pct" aria-pressed="false" title="Weighted percentage of each group giving each answer" aria-label="% (percentage giving each answer)">%</button>
         </div>
         <label class="field">
           <span>Question</span>
@@ -33,18 +58,18 @@
       <div class="chart-head">
         <div class="title-row">
           <div class="title-block">
-            <h1 id="title"></h1>
-            <p id="subtitle" class="subtitle"></p>
+            <h2 id="title">Desired immigration level</h2>
+            <p id="subtitle" class="subtitle">Average position · All respondents · 1957–2026</p>
           </div>
           <div class="seg seg-light" id="side" role="group" aria-label="Which answers to show" hidden></div>
         </div>
         <div class="chart-tools">
           <div class="seg seg-light" id="view" role="group" aria-label="View">
-            <button type="button" data-v="groups" title="Each group's estimates side by side">Groups</button>
-            <button type="button" data-v="gap" title="The difference between two groups, survey by survey">Gap</button>
-            <button type="button" data-v="stack" title="Each group's full answer breakdown, survey by survey">Breakdown</button>
+            <button type="button" data-v="groups" aria-pressed="true" title="Each group's estimates side by side">Groups</button>
+            <button type="button" data-v="gap" aria-pressed="false" title="The difference between two groups, survey by survey">Gap</button>
+            <button type="button" data-v="stack" aria-pressed="false" title="Each group's full answer breakdown, survey by survey" hidden>Breakdown</button>
           </div>
-          <div id="legend" class="legend" role="group" aria-label="Groups shown"></div>
+          <div id="legend" class="legend" role="group" aria-label="Groups shown"><span class="chip chip-placeholder" aria-hidden="true"><span class="swatch" style="--c:#323f4b"></span>All respondents</span></div>
           <div id="pair" class="pair" role="group" aria-label="Groups to compare" hidden>
             <select id="ga" aria-label="First group"></select>
             <span>minus</span>
@@ -53,32 +78,44 @@
           </div>
           <div class="toggles">
             <label class="toggle"><input type="checkbox" id="points" checked /> Survey points</label>
-            <label class="toggle" id="trend-label"><input type="checkbox" id="trend" checked /> Trend lines</label>
+            <label class="toggle" id="trend-label"><input type="checkbox" id="trend" /> Trend lines</label>
           </div>
         </div>
       </div>
       <div id="stripe" class="stripe" aria-hidden="true"></div>
-      <div id="chart" class="chart">
-        <div class="status" id="status">Loading the query engine…</div>
+      <div id="chart" class="chart" tabindex="-1">
+        <div class="status" id="status">Loading 110 surveys…</div>
       </div>
       <p id="note" class="note"></p>
     </main>
 
     <footer class="rangebar">
       <span class="range-label">Years</span>
-      <output id="from-out" class="year-out"></output>
+      <output id="from-out" class="year-out">1957</output>
       <div class="range" id="range">
         <div class="density" id="density"></div>
         <div class="track"><div class="track-fill" id="track-fill"></div></div>
-        <input type="range" id="from" aria-label="First year" />
-        <input type="range" id="to" aria-label="Last year" />
+        <input type="range" id="from" aria-label="Start year" />
+        <input type="range" id="to" aria-label="End year" />
       </div>
-      <output id="to-out" class="year-out"></output>
-      <button id="reset" type="button">All years</button>
-      <button type="button" id="count" class="count" aria-haspopup="dialog" aria-expanded="false" title="Choose which survey vendors to include"></button>
+      <output id="to-out" class="year-out">2026</output>
+      <button id="reset" type="button" disabled>All years</button>
+      <button type="button" id="count" class="count" aria-haspopup="dialog" aria-expanded="false" title="Choose which survey vendors to include">Surveys</button>
       <div id="src-pop" class="card src-pop" role="dialog" aria-label="Survey vendors to include" hidden></div>
       <div id="card" class="card" role="dialog" aria-label="Survey answers by group" hidden></div>
     </footer>
+
+    <dialog id="about" class="about" aria-labelledby="about-title">
+      <div class="about-head">
+        <h2 id="about-title">Sources &amp; methods</h2>
+        <button type="button" class="card-close" id="about-close" aria-label="Close">✕</button>
+      </div>
+      <p>This chart shows how Canadians have answered survey questions about immigration from 1957 to today: how many immigrants the country should admit, whether immigrants take jobs or help the economy, and attitudes to visible minorities. You can compare groups by party vote, education, birthplace, region, age and gender.</p>
+      <p><b>Sources.</b> 110 national surveys: the Canadian Election Study, Democracy Checkup, Environics Focus Canada, Gallup, Pollara, the Provincial Diversity Survey (2014) and the CVPA Bridge Survey (2026). Survey questions with similar wording are matched, and every answer scale is rescaled to run from 0 to 1.</p>
+      <p><b>Methods.</b> Each survey is weighted to census benchmarks. <i>Mean</i> shows each group’s estimated marginal mean from a weighted regression fitted separately to each survey, controlling for the other groupings. <i>%</i> shows the weighted share giving each answer, not adjusted. Bars are 95% confidence intervals; lines are loess trends; “don’t know” and refusals are excluded.</p>
+      <p><a href="https://github.com/zacktayloruwo/can_immigration_opinion#readme">Full notes and code on GitHub</a></p>
+    </dialog>
+    <noscript><p class="noscript">This interactive chart needs JavaScript. The notes and code are on <a href="https://github.com/zacktayloruwo/can_immigration_opinion">GitHub</a>.</p></noscript>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

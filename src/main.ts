@@ -85,6 +85,33 @@ let midCount = { withMid: 0, surveys: 0 }
 
 let MARGIN_LEFT = 150
 const MARGIN_RIGHT = 24
+const marginLeft = (width: number) => (width < 640 ? 88 : 150)
+
+// Touch screens have no hover: say "tap" there
+const HOVER = window.matchMedia('(hover: hover)').matches
+const hoverWord = HOVER ? 'Hover' : 'Tap'
+
+// Year ticks spaced for the plot's width (Plot's own "nice" ticks crowd
+// narrow screens): every 5, 10, 20 or 50 years, at least ~64 px apart.
+function yearTicks(width: number): Date[] {
+  const plotW = Math.max(1, width - MARGIN_LEFT - MARGIN_RIGHT)
+  const span = state.to + 1 - state.from
+  const step = [1, 2, 5, 10, 20, 25, 50].find((s) => (span / s) * 64 <= plotW) ?? 50
+  const out: Date[] = []
+  for (let y = Math.ceil(state.from / step) * step; y <= state.to; y += step) out.push(new Date(Date.UTC(y, 0, 1)))
+  return out
+}
+
+// Plot puts aria-label on its mark groups (<g>), which ARIA doesn't allow
+// without a role. Give the chart one accessible name instead.
+function labelPlot(el: Element, label: string): void {
+  const svgs = el.tagName.toLowerCase() === 'svg' ? [el] : [...el.querySelectorAll('svg')]
+  for (const svg of svgs) {
+    for (const g of svg.querySelectorAll('g[aria-label]')) g.removeAttribute('aria-label')
+    svg.setAttribute('role', 'img')
+    svg.setAttribute('aria-label', label)
+  }
+}
 
 // ── URL state ────────────────────────────────────────────────────────────────
 
@@ -401,9 +428,11 @@ function showCard(fid: string | null): void {
   }
   const foot = document.createElement('div')
   foot.className = 'card-foot'
-  foot.textContent = `Weighted % of each group giving each answer. ${fid === pinned ? '' : 'Click the tick to keep this open.'}`
+  foot.textContent = `Weighted % of each group giving each answer. ${fid === pinned ? '' : `${HOVER ? 'Click' : 'Tap'} the tick to keep this open.`}`
   const width = Math.min(360, window.innerWidth - 24)
-  els.card.replaceChildren(head, snapshotPlot(rows, cardGroups(), currentDv().sides, width - 16, true), foot)
+  const snap = snapshotPlot(rows, cardGroups(), currentDv().sides, width - 16, true)
+  labelPlot(snap, `${sv.source}, ${fmtDate(sv.date)}: answers by group`)
+  els.card.replaceChildren(head, snap, foot)
   els.card.hidden = false
   // place the card above its tick, kept inside the window
   const tick = els.density.querySelector<HTMLElement>(`.rug-tick[data-fid="${CSS.escape(fid)}"]`)
@@ -577,7 +606,7 @@ function drawStripe(width: number): void {
         fill: (d) => meta.gov_colours[d.party], inset: 0.5,
         title: (d) => `${d.party} government, ${fmtDate(d.start)} – ${fmtDate(d.end)}`
       }),
-      Plot.text(['Party in power'], { frameAnchor: 'left', dx: -10, textAnchor: 'end', fontSize: 12, fill: '#52606d' })
+      Plot.text([width < 640 ? 'In power' : 'Party in power'], { frameAnchor: 'left', dx: -10, textAnchor: 'end', fontSize: width < 640 ? 11 : 12, fill: '#52606d' })
     ]
   })
   // Recessions: white = expansion, 40% grey = recession (month after the
@@ -598,9 +627,10 @@ function drawStripe(width: number): void {
         x1: 'start', x2: 'end', y1: 0, y2: 1, fill: '#999999', inset: 0.5,
         title: (d) => `Recession: ${ym(d.peak)} peak to ${ym(d.trough)} trough (C.D. Howe Institute Business Cycle Council)`
       }),
-      Plot.text(['Recessions'], { frameAnchor: 'left', dx: -10, textAnchor: 'end', fontSize: 12, fill: '#52606d' })
+      Plot.text(['Recessions'], { frameAnchor: 'left', dx: -10, textAnchor: 'end', fontSize: width < 640 ? 11 : 12, fill: '#52606d' })
     ]
   })
+  labelPlot(p, 'Party in power'); labelPlot(r, 'Recessions')
   els.stripe.replaceChildren(p, r)
 }
 
@@ -612,7 +642,7 @@ function draw(data: Estimate[], trends: TrendPoint[]): void {
   const t = trends.filter((r) => shown.includes(r.group))
 
   const width = Math.max(280, els.chart.clientWidth)
-  MARGIN_LEFT = width < 640 ? 112 : 150
+  MARGIN_LEFT = marginLeft(width)
   const height = Math.max(300, els.chart.clientHeight)
 
   drawStripe(width)
@@ -648,8 +678,8 @@ function draw(data: Estimate[], trends: TrendPoint[]): void {
   // Axis labels: bold and larger. Answer labels on the y axis wrap onto
   // extra lines when they're wider than the left margin.
   const narrow = width < 640
-  const axisFont = narrow ? 12 : 15
-  const yPad = 8
+  const axisFont = narrow ? 11 : 15
+  const yPad = narrow ? 6 : 8
   const maxChars = Math.max(6, Math.floor((MARGIN_LEFT - yPad - 6) / (axisFont * 0.6)))
   const tickFormat = (v: number) => {
     if (net) return v === 0 ? 'Even' : wrapLabel(`${v > 0 ? '+' : '−'}${Math.abs(v)} ${v > 0 ? dv.sides.high : dv.sides.low}`.toLowerCase().replace(/^./, (c) => c.toUpperCase()), maxChars)
@@ -697,10 +727,10 @@ function draw(data: Estimate[], trends: TrendPoint[]): void {
     y: { domain: [lo, hi], label: null },
     color: { domain: iv.groups, range: iv.groups.map((g) => iv.colours[g]) },
     marks: [
-      Plot.gridX({ ticks: narrow ? 5 : 10 }),
+      Plot.gridX(yearTicks(width)),
       Plot.gridY(yTicks),
       net ? Plot.ruleY([0], { stroke: '#7b8794', strokeWidth: 1.5 }) : null,
-      Plot.axisX({ ticks: narrow ? 5 : 10, label: null, ...axisText }),
+      Plot.axisX(yearTicks(width), { label: null, ...axisText }),
       Plot.axisY(yTicks, { tickFormat, label: null, tickSize: 0, tickPadding: yPad, lineHeight: 1.1, ...axisText }),
       // Trend-only view: loess line with its 95% confidence ribbon
       !points
@@ -735,10 +765,11 @@ function draw(data: Estimate[], trends: TrendPoint[]): void {
         stroke: (r: Estimate) => (openDot(r) ? iv.colours[r.group] : 'white'),
         strokeWidth: (r: Estimate) => (openDot(r) ? 2 : 1),
         channels: tipChannels,
-        tip: { format: tipFormat, fontSize: 12 }
+        tip: { format: tipFormat, fontSize: 12, lineWidth: 36 }
       })
     ]
   })
+  labelPlot(p, `${dv.label}: ${els.subtitle.textContent}. Survey estimates over time.`)
   els.chart.replaceChildren(p)
 }
 
@@ -753,7 +784,7 @@ function drawGap(data: GapRow[], trends: TrendPoint[]): void {
   const A = state.ga
   const B = state.gb
   const width = Math.max(280, els.chart.clientWidth)
-  MARGIN_LEFT = width < 640 ? 112 : 150
+  MARGIN_LEFT = marginLeft(width)
   const height = Math.max(300, els.chart.clientHeight)
   drawStripe(width)
 
@@ -780,7 +811,7 @@ function drawGap(data: GapRow[], trends: TrendPoint[]): void {
   const gapFmt = (x: number) => pctMode ? `${sign(x)}${Math.abs(x).toFixed(0)} pts` : `${sign(x)}${Math.abs(x).toFixed(2)}`
   const valFmt = (x: number) => !pctMode ? fmt(x) : net ? `${x > 0 ? '+' : ''}${x.toFixed(0)}` : `${x.toFixed(0)}%`
   const narrow = width < 640
-  const axisFont = narrow ? 12 : 15
+  const axisFont = narrow ? 11 : 15
   const axisText = { fontSize: axisFont, fontWeight: 'bold', fill: '#323f4b' } as const
   const yTicks = narrow ? 5 : 7
   const tickFormat = (v: number) => (Math.abs(v) < 1e-9 ? 'No gap' : gapFmt(v))
@@ -798,11 +829,11 @@ function drawGap(data: GapRow[], trends: TrendPoint[]): void {
     x: { type: 'utc', domain: xDomain(), label: null },
     y: { domain: [-m, m], label: null },
     marks: [
-      Plot.gridX({ ticks: narrow ? 5 : 10 }),
+      Plot.gridX(yearTicks(width)),
       Plot.gridY({ ticks: yTicks }),
       Plot.ruleY([0], { stroke: '#52606d', strokeWidth: 1.5 }),
-      Plot.axisX({ ticks: narrow ? 5 : 10, label: null, ...axisText }),
-      Plot.axisY({ ticks: yTicks, tickFormat, label: null, tickSize: 0, tickPadding: 8, ...axisText }),
+      Plot.axisX(yearTicks(width), { label: null, ...axisText }),
+      Plot.axisY({ ticks: yTicks, tickFormat, label: null, tickSize: 0, tickPadding: narrow ? 6 : 8, ...axisText }),
       Plot.text([`▲ ${A} ${higher}`], { frameAnchor: 'top-left', dx: 8, dy: 6, fill: GAP_COLOUR, fontWeight: 600, fontSize: narrow ? 11 : 13, ...halo }),
       Plot.text([`▼ ${B} ${higher}`], { frameAnchor: 'bottom-left', dx: 8, dy: -6, fill: GAP_COLOUR, fontWeight: 600, fontSize: narrow ? 11 : 13, ...halo }),
       !points
@@ -842,10 +873,11 @@ function drawGap(data: GapRow[], trends: TrendPoint[]): void {
           _na: { value: (r: GapRow) => fmtN(r.n_a), label: `Weighted N, ${A}` },
           _nb: { value: (r: GapRow) => fmtN(r.n_b), label: `Weighted N, ${B}` }
         },
-        tip: { format: { x: false, y: false, fill: false, stroke: false, strokeWidth: false, Survey: true, Fielded: true, _a: true, _b: true, Gap: true, _s: true, _na: true, _nb: true }, fontSize: 12 }
+        tip: { format: { x: false, y: false, fill: false, stroke: false, strokeWidth: false, Survey: true, Fielded: true, _a: true, _b: true, Gap: true, _s: true, _na: true, _nb: true }, fontSize: 12, lineWidth: 36 }
       })
     ]
   })
+  labelPlot(p, `${dv.label}: ${els.subtitle.textContent}. Gap between the two groups over time.`)
   els.chart.replaceChildren(p)
 }
 
@@ -869,7 +901,7 @@ function gapNote(): string {
     ? 'The line is a loess trend, broken where no survey asked the question for more than ten years; the shaded band is its 95% confidence interval. '
     : state.trend ? 'The line is a loess trend, broken where no survey asked the question for more than ten years. ' : ''
   return unit + measure + `. Above the zero line, ${A} is higher; below it, ${B} is. ` + ci + trend +
-    (pts ? 'Hover a dot for both groups’ values. ' : 'Hover the line for its value and band. ') + `Data exported ${meta.exported}.`
+    (pts ? `${hoverWord} a dot for both groups’ values. ` : `${hoverWord} the line for its value and band. `) + `Data exported ${meta.exported}.`
 }
 
 // A layer filling the chart area that scrolls when its plot is taller
@@ -911,14 +943,16 @@ async function drawDistribution(token: number): Promise<void> {
     // (never from its own content, so redraws can't feed back into the size)
     const box = scrollBox(key)
     const avail = els.chart.clientHeight - key.offsetHeight - 8
-    box.appendChild(drawBreakdown({ rows, groups, names: dv.sides, strong: dv.strong, partLabels: names,
-      from: state.from, to: state.to, width: box.clientWidth, height: Math.max(240, avail) }))
+    const bd = drawBreakdown({ rows, groups, names: dv.sides, strong: dv.strong, partLabels: names,
+      from: state.from, to: state.to, width: box.clientWidth, height: Math.max(240, avail) })
+    labelPlot(bd, `${dv.label}: answer breakdown per survey, one panel per group`)
+    box.appendChild(bd)
     els.note.innerHTML = `One panel per group; each column is one survey, its answers stacked from ${dv.sides.low.toLowerCase()} (bottom) ` +
       `through the middle option (grey, where offered) to ${dv.sides.high.toLowerCase()} (top). ` +
       (graded ? `Dark shades are the scale's end points (“${dv.strong.high.toLowerCase()}”), light shades the inner points; a mid tone ` +
         `marks surveys that offered only a plain ${dv.sides.high.toLowerCase()}/${dv.sides.low.toLowerCase()} on that side. ` : '') +
       `Weighted percentages, not adjusted for other ` +
-      `characteristics; “don’t know” and refusals excluded. Hover a column for its full breakdown.` + filterNote(false) + ` Data exported ${meta.exported}.`
+      `characteristics; “don’t know” and refusals excluded. ${hoverWord} a column for its full breakdown.` + filterNote(false) + ` Data exported ${meta.exported}.`
     return
   }
 
@@ -934,8 +968,10 @@ async function drawDistribution(token: number): Promise<void> {
   setCount(new Set(est.map((r) => r.file_id)).size, Math.max(...per.map((p) => p.all)))
   if (!est.length) { els.chart.innerHTML = empty; return }
   const box = scrollBox()
-  box.appendChild(drawAnswers({ sides, names: dv.sides, groups, colours: iv.colours, allGroups: iv.groups,
-    est, trends, from: state.from, to: state.to, points: state.points, trend: state.trend, width: box.clientWidth, height }))
+  const ans = drawAnswers({ sides, names: dv.sides, groups, colours: iv.colours, allGroups: iv.groups,
+    est, trends, from: state.from, to: state.to, points: state.points, trend: state.trend, width: box.clientWidth, height })
+  labelPlot(ans, `${dv.label}: share giving each answer, one panel per answer`)
+  box.appendChild(ans)
   const midNote = !showMid && midCount.withMid > 0
     ? ` The “${dv.sides.mid.toLowerCase()}” panel is left out: only ${midCount.withMid} of ${midCount.surveys} surveys offered a middle option.`
     : showMid ? ' The middle panel has only the surveys that offered a middle option.' : ''
@@ -960,16 +996,7 @@ async function refresh(structural: boolean): Promise<void> {
   await buildSides()
   if (token !== renderToken) return
   const none = iv.id === 'none'
-  const by = `${none ? 'All respondents' : `By ${iv.label.replace(/^./, (c) => c.toLowerCase())}`} · ${state.from}–${state.to}`
-  const what = state.mode === 'mean' ? 'Average position'
-    : state.view === 'stack' ? 'Answer breakdown per survey'
-    : state.side === 'net' ? `Net: % ${dv.sides.high.toLowerCase()} minus % ${dv.sides.low.toLowerCase()}`
-    : state.side === 'all' ? 'Share giving each answer'
-    : `% ${dv.sides[state.side].toLowerCase()}`
-  els.title.textContent = dv.label
-  els.subtitle.textContent = state.view === 'gap'
-    ? `${what} · ${state.ga} minus ${state.gb} · ${state.from}–${state.to}`
-    : `${what} · ${by}`
+  paintTitle()
   const trendNote = !state.points
     ? 'Lines are loess trends through the survey estimates, broken where no survey asked the question for more than ten years; shaded bands are their 95% confidence intervals (none where too few surveys to estimate one). '
     : state.trend ? 'Lines are loess trends, broken where no survey asked the question for more than ten years. ' : ''
@@ -982,7 +1009,7 @@ async function refresh(structural: boolean): Promise<void> {
     : !pts && state.side !== 'mid' && (midFormat === 'minority' || midFormat === 'majority')
       ? `Surveys with and without a middle option (“${dv.sides.mid.toLowerCase()}”) are mixed in the trends; show the survey points to see which is which. `
       : ''
-  const hover = pts ? 'Hover a dot for details. ' : 'Hover a line for its value and band. '
+  const hover = pts ? `${hoverWord} a dot for details. ` : `${hoverWord} a line for its value and band. `
   els.note.innerHTML = state.mode === 'mean'
     ? unit + (none
       ? 'the weighted mean of all respondents on a 0–1 scale (not adjusted; “don’t know” and refusals excluded). '
@@ -992,7 +1019,7 @@ async function refresh(structural: boolean): Promise<void> {
     : unit + (none ? 'the weighted percentage of all respondents giving that answer (' : `the weighted percentage of the group giving that answer (not adjusted for other ` +
       `characteristics; `) + `“don’t know” and refusals excluded). Agree/disagree scales are collapsed to their two sides. ` +
       midNote + (pts ? 'Bars are 95% confidence intervals. ' : '') + trendNote +
-      (pts ? 'Hover a dot for the full breakdown. ' : hover) + `Data exported ${meta.exported}.`
+      (pts ? `${hoverWord} a dot for the full breakdown. ` : hover) + `Data exported ${meta.exported}.`
 
   // Breakdown view and "All answers" draw the full answer distribution
   const toggles = document.querySelector<HTMLElement>('.toggles')!
@@ -1028,6 +1055,21 @@ async function refresh(structural: boolean): Promise<void> {
   setCount(new Set(data.map((r) => r.file_id)).size, all)
   draw(data, trends)
   if (structural) paintRug(); else showCard(pinned)
+}
+
+function paintTitle(): void {
+  const dv = currentDv()
+  const iv = currentIv()
+  const by = `${iv.id === 'none' ? 'All respondents' : `By ${iv.label.replace(/^./, (c) => c.toLowerCase())}`} · ${state.from}–${state.to}`
+  const what = state.mode === 'mean' ? 'Average position'
+    : state.view === 'stack' ? 'Answer breakdown per survey'
+    : state.side === 'net' ? `Net: % ${dv.sides.high.toLowerCase()} minus % ${dv.sides.low.toLowerCase()}`
+    : state.side === 'all' ? 'Share giving each answer'
+    : `% ${dv.sides[state.side].toLowerCase()}`
+  els.title.textContent = dv.label
+  els.subtitle.textContent = state.view === 'gap'
+    ? `${what} · ${state.ga} minus ${state.gb} · ${state.from}–${state.to}`
+    : `${what} · ${by}`
 }
 
 // Greedy word wrap to at most `max` characters a line (Plot draws "\n" as a
@@ -1097,6 +1139,14 @@ window.addEventListener('hashchange', () => {
   refresh(true)
 })
 
+function setupAbout(): void {
+  const dlg = $<HTMLDialogElement>('about')
+  $('about-open').addEventListener('click', () => dlg.showModal())
+  $('about-close').addEventListener('click', () => dlg.close())
+  // click on the backdrop closes it
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close() })
+}
+
 async function main(): Promise<void> {
   meta = await fetch(new URL('data/meta.json', document.baseURI)).then((r) => r.json())
   const [lo, hi] = meta.year_range
@@ -1106,7 +1156,14 @@ async function main(): Promise<void> {
 
   buildSelects()
   setupRange()
-  els.title.textContent = currentDv().label
+  setupAbout()
+  // Paint the controls and headings in their final state before the query
+  // engine is up, so nothing shifts when the chart arrives
+  buildLegend()
+  buildPair()
+  paintMode()
+  paintToggles()
+  paintTitle()
 
   try {
     await initDb()

@@ -46,7 +46,7 @@ export function drawAnswers(a: AnswersArgs): SVGElement | HTMLElement {
     width: a.width, height, marginLeft: 48, marginRight: 16, marginTop: narrow ? 8 : 30, marginBottom: 30,
     style: { fontSize: '12px', fontFamily: 'inherit' },
     [facet]: { domain: a.sides, label: null, padding: narrow ? 0.18 : 0.06, axis: null },
-    x: { type: 'utc', domain: [x0, x1], label: null, ticks: narrow ? 5 : Math.max(3, Math.round(panelW / 90)) },
+    x: { type: 'utc', domain: [x0, x1], label: null, ticks: narrow ? 3 : Math.max(3, Math.round(panelW / 90)) },
     y: { domain: [0, 100], label: null },
     color: { domain: a.allGroups, range: a.allGroups.map((g) => a.colours[g]) },
     marks: [
@@ -69,7 +69,7 @@ export function drawAnswers(a: AnswersArgs): SVGElement | HTMLElement {
         channels: { Group: 'group', Answer: answer, Survey: 'source', Fielded: { value: (r: Estimate) => fmtDate(r.date), label: 'Fielded' },
           Share: { value: (r: Estimate) => `${r.estimate.toFixed(0)}%  (95% CI ${r.lower.toFixed(0)}–${r.upper.toFixed(0)}%)`, label: 'Share' },
           N: { value: (r: Estimate) => `${fmtN(r.n_w!)}  (${fmtN(r.n!)} unweighted)`, label: 'Weighted N' } },
-        tip: { format: { fx: false, fy: false, x: false, y: false, fill: false, stroke: false, strokeWidth: false, Group: true, Answer: true, Survey: true, Fielded: true, Share: true, N: true }, fontSize: 12 }
+        tip: { format: { fx: false, fy: false, x: false, y: false, fill: false, stroke: false, strokeWidth: false, Group: true, Answer: true, Survey: true, Fielded: true, Share: true, N: true }, fontSize: 12, lineWidth: 36 }
       }) : null
     ]
   })
@@ -80,7 +80,9 @@ export function drawAnswers(a: AnswersArgs): SVGElement | HTMLElement {
 // dark = strongly, light = somewhat, mid-tone = side not graded in that survey
 export type Part = 'ls' | 'lm' | 'lu' | 'mid' | 'hu' | 'hm' | 'hs'
 export const PART_COLOUR: Record<Part, string> = {
-  ls: '#9c3d0f', lm: '#eba476', lu: '#d06a2c', mid: '#c4cdd5', hu: '#3b78c0', hm: '#8db8e6', hs: '#1c4a85'
+  // olive (high side) and brown (low side): hues no grouping uses, so answers
+  // never read as parties or groups
+  ls: '#5c3a1e', lm: '#d2b48c', lu: '#8b5a2b', mid: '#c4cdd5', hu: '#6b8e23', hm: '#bccf8f', hs: '#3d5a1e'
 }
 export const partNames = (s: Sides, strong: Strong): Record<Part, string> => ({
   ls: strong.low, lm: `Somewhat ${s.low.toLowerCase()}`, lu: `${s.low} (not graded)`, mid: s.mid,
@@ -126,13 +128,13 @@ export function drawBreakdown(a: BreakdownArgs): SVGElement | HTMLElement {
     marginLeft: narrow ? 48 : 58, marginRight: 12, marginTop: 30, marginBottom: narrow ? 30 : 36,
     style: { fontSize: '12px', fontFamily: 'inherit' },
     fy: { domain: groups, label: null, padding: 0.22, axis: null },
-    x: { type: 'utc', domain: [new Date(Date.UTC(a.from, 0, 1)), new Date(Date.UTC(a.to + 1, 0, 1))], label: null, ticks: narrow ? 5 : 10 },
+    x: { type: 'utc', domain: [new Date(Date.UTC(a.from, 0, 1)), new Date(Date.UTC(a.to + 1, 0, 1))], label: null, ticks: narrow ? 3 : 10 },
     y: { domain: [0, 100], label: null },
     color: { domain: Object.keys(PART_COLOUR), range: Object.values(PART_COLOUR) },
     marks: [
       Plot.text(groups, { fy: (g: string) => g, text: (g: string) => g, frameAnchor: 'top-left', dy: -18, ...axisText }),
       Plot.axisY({ ticks: pctTicks, tickFormat: pctFmt, label: null, tickSize: 0, tickPadding: 8, ...axisText }),
-      Plot.axisX({ ticks: narrow ? 5 : 10, label: null, ...axisText }),
+      Plot.axisX({ ticks: narrow ? 3 : 10, label: null, ...axisText }),
       // one vertical line per year (darker every five), behind the columns
       Plot.ruleX(years, { x: (y: number) => new Date(Date.UTC(y, 0, 1)), stroke: (y: number) => (y % 5 === 0 ? '#cbd2d9' : '#eef0f2'), strokeWidth: 1 }),
       Plot.rect(stack, {
@@ -144,7 +146,7 @@ export function drawBreakdown(a: BreakdownArgs): SVGElement | HTMLElement {
           _m: { value: (s: ShareRow) => (s.mid == null ? 'not offered' : `${s.mid.toFixed(0)}%`), label: a.names.mid },
           _l: { value: (s: ShareRow) => `${s.low.toFixed(0)}%`, label: a.names.low },
           N: { value: (s: ShareRow) => fmtN(s.n_w), label: 'Weighted N' } },
-        tip: { format: { fy: true, x1: false, x2: false, y1: false, y2: false, fill: false, This: true }, fontSize: 12 }
+        tip: { format: { fy: true, x1: false, x2: false, y1: false, y2: false, fill: false, This: true }, fontSize: 12, lineWidth: 36 }
       }),
       // horizontal lines every 25% (0 and 100% included), over the columns
       Plot.ruleY(pctTicks, { stroke: '#1f2933', strokeOpacity: 0.22, strokeWidth: 1 })

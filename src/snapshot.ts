@@ -7,7 +7,7 @@ export type Side = 'high' | 'mid' | 'low'
 export interface Sides { high: string; mid: string; low: string }
 
 // Neutral diverging pair (no good/bad judgement), grey middle
-export const SIDE_COLOUR: Record<Side, string> = { high: '#2b6cb0', mid: '#c4cdd5', low: '#c05621' }
+export const SIDE_COLOUR: Record<Side, string> = { high: '#6b8e23', mid: '#c4cdd5', low: '#8b5a2b' }
 
 const fmtN = (x: number) => Math.round(x).toLocaleString('en-CA')
 const axisText = { fontWeight: 'bold', fill: '#323f4b' } as const
@@ -49,7 +49,7 @@ export function snapshotPlot(rows: ShareRow[], groups: string[], sides: Sides, w
           channels: { Answer: { value: (x: { side: Side }) => sides[x.side], label: 'Answer' },
             Share: { value: (x: { v: number }) => `${x.v.toFixed(0)}%`, label: 'Share' },
             N: { value: (x: ShareRow) => fmtN(x.n_w), label: 'Weighted N (group)' } },
-          tip: { format: { x1: false, x2: false, y: true, fill: false }, fontSize: 12 }
+          tip: { format: { x1: false, x2: false, y: true, fill: false }, fontSize: 12, lineWidth: 36 }
         })
       }),
       Plot.text(segs.filter((x) => x.v >= (compact ? 8 : 6)), {
